@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Living World AR - Simulador Interactivo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js para renderizado 3D/AR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Font Awesome Iconos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            overflow: hidden;
+            background-color: #0f172a;
+        }
+        
+        .font-outfit {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .glass-card {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .glass-btn {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-btn:active {
+            transform: scale(0.95);
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        /* Gradient Text */
+        .text-gradient {
+            background: linear-gradient(135deg, #38bdf8, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.3);
+            border-radius: 10px;
+        }
+
+        /* Pulse aura animation */
+        @keyframes aura-pulse {
+            0% { transform: scale(0.98); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(0.98); opacity: 0.8; }
+        }
+        .animate-aura {
+            animation: aura-pulse 3s infinite ease-in-out;
+        }
+
+        /* Color Picker Swatches */
+        .color-swatch {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid rgba(255,255,255,0.5);
+            transition: transform 0.15s ease;
+        }
+        .color-swatch:hover, .color-swatch.active {
+            transform: scale(1.25);
+            border-color: #ffffff;
+            box-shadow: 0 0 10px rgba(255,255,255,0.8);
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative bg-slate-950 text-white select-none">
+
+    <!-- 3D Canvas Layer -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full z-0 cursor-grab active:cursor-grabbing"></div>
+
+    <!-- Top HUD Navigation -->
+    <header class="absolute top-0 left-0 right-0 p-4 z-10 flex justify-between items-center pointer-events-none">
+        <!-- App Identity & World Status -->
+        <div class="flex items-center space-x-3 pointer-events-auto">
+            <div class="glass-card px-4 py-2 rounded-2xl flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-wand-magic-sparkles text-xl text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-outfit font-extrabold text-base leading-tight text-gradient">Living World AR</h1>
+                    <div class="flex items-center space-x-2 text-xs text-slate-300">
+                        <span id="world-name-display" class="font-semibold text-cyan-300">Mundo_Verde</span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span id="entity-count-badge">0 Entidades</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ecosystem Metrics & XP Badges -->
+        <div class="flex items-center space-x-2 pointer-events-auto">
+            <!-- XP Progress -->
+            <div class="glass-card px-3 py-1.5 rounded-xl flex items-center space-x-2">
+                <i class="fa-solid fa-star text-amber-400 text-sm"></i>
+                <div class="text-xs">
+                    <div class="font-bold text-amber-300">Nivel <span id="player-level">1</span></div>
+                    <div class="w-20 bg-slate-700 h-1.5 rounded-full overflow-hidden mt-0.5">
+                        <div id="xp-bar" class="bg-gradient-to-r from-amber-400 to-orange-500 h-full w-1/4 transition-all duration-300"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ecosystem Status Badge -->
+            <div id="eco-status-badge" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 flex items-center space-x-1.5">
+                <i class="fa-solid fa-leaf text-emerald-400"></i>
+                <span id="eco-status-text">Pradera Joven</span>
+            </div>
+
+            <!-- Sound Toggle -->
+            <button id="btn-toggle-audio" class="glass-btn p-2.5 rounded-xl text-slate-200 hover:text-white" title="Activar/Desactivar Audio">
+                <i class="fa-solid fa-volume-high text-base"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Entity Context Toolbar (Appears when an entity is selected in 3D) -->
+    <div id="entity-toolbar" class="absolute top-20 left-1/2 transform -translate-x-1/2 z-10 glass-card px-4 py-2 rounded-2xl hidden flex items-center space-x-3 transition-all duration-300">
+        <span id="selected-entity-name" class="font-bold text-sm text-cyan-300 border-r border-slate-700 pr-3">Árbol</span>
+        
+        <button id="btn-entity-info" class="p-2 rounded-lg bg-indigo-600/60 hover:bg-indigo-500 text-xs font-semibold flex items-center space-x-1">
+            <i class="fa-solid fa-book-open"></i>
+            <span>Saber más</span>
+        </button>
+        
+        <button id="btn-entity-duplicate" class="p-2 rounded-lg bg-emerald-600/60 hover:bg-emerald-500 text-xs font-semibold flex items-center space-x-1">
+            <i class="fa-solid fa-copy"></i>
+            <span>Duplicar</span>
+        </button>
+
+        <button id="btn-entity-feed" class="p-2 rounded-lg bg-amber-600/60 hover:bg-amber-500 text-xs font-semibold flex items-center space-x-1">
+            <i class="fa-solid fa-apple-whole"></i>
+            <span>Nutrir</span>
+        </button>
+
+        <button id="btn-entity-delete" class="p-2 rounded-lg bg-rose-600/60 hover:bg-rose-500 text-xs font-semibold text-rose-200">
+            <i class="fa-solid fa-trash-can"></i>
+        </button>
+
+        <button id="btn-entity-deselect" class="p-1.5 text-slate-400 hover:text-white">
+            <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+    </div>
+
+    <!-- Ecosystem Event Notification Toast -->
+    <div id="toast-notification" class="absolute top-20 right-4 z-20 transform translate-x-80 transition-transform duration-500 glass-card p-3 rounded-xl max-w-xs flex items-start space-x-3 border-l-4 border-cyan-400">
+        <div class="text-cyan-400 text-xl pt-0.5"><i class="fa-solid fa-circle-info"></i></div>
+        <div>
+            <h4 id="toast-title" class="font-bold text-xs text-cyan-300">Evento de Ecosistema</h4>
+            <p id="toast-body" class="text-xs text-slate-200 mt-0.5">¡Ha surgido un nuevo brote!</p>
+        </div>
+    </div>
+
+    <!-- Bottom Main Action Dock -->
+    <nav class="absolute bottom-6 left-1/2 transform -translate-x-1/2 z-10 glass-card p-2 rounded-3xl flex items-center space-x-2 shadow-2xl border border-white/20">
+        <!-- Scan / Draw Studio Button -->
+        <button id="btn-open-scanner" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 text-white font-bold text-sm shadow-lg shadow-indigo-500/40 flex items-center space-x-2 transition hover:scale-105 active:scale-95">
+            <i class="fa-solid fa-camera-retro text-base"></i>
+            <span>Escanear / Dibujar</span>
+        </button>
+
+        <div class="h-8 w-px bg-slate-700/80 mx-1"></div>
+
+        <!-- Weather Control Modal Trigger -->
+        <button id="btn-open-weather" class="p-3 rounded-2xl glass-btn text-amber-300 hover:text-amber-200 flex flex-col items-center min-w-[56px]" title="Clima y Hora">
+            <i class="fa-solid fa-cloud-sun text-lg"></i>
+            <span class="text-[10px] font-semibold mt-0.5">Clima</span>
+        </button>
+
+        <!-- Quests & Minigames -->
+        <button id="btn-open-quests" class="p-3 rounded-2xl glass-btn text-emerald-300 hover:text-emerald-200 flex flex-col items-center min-w-[56px]" title="Misiones">
+            <i class="fa-solid fa-list-check text-lg"></i>
+            <span class="text-[10px] font-semibold mt-0.5">Misiones</span>
+        </button>
+
+        <!-- Educational Encyclopedia Codex -->
+        <button id="btn-open-codex" class="p-3 rounded-2xl glass-btn text-indigo-300 hover:text-indigo-200 flex flex-col items-center min-w-[56px]" title="Enciclopedia">
+            <i class="fa-solid fa-book-bookmark text-lg"></i>
+            <span class="text-[10px] font-semibold mt-0.5">Enciclopedia</span>
+        </button>
+
+        <!-- World Persistence & Save -->
+        <button id="btn-open-storage" class="p-3 rounded-2xl glass-btn text-fuchsia-300 hover:text-fuchsia-200 flex flex-col items-center min-w-[56px]" title="Mundos">
+            <i class="fa-solid fa-floppy-disk text-lg"></i>
+            <span class="text-[10px] font-semibold mt-0.5">Mundos</span>
+        </button>
+    </nav>
+
+    <!-- Modal: Scanner & Drawing Studio -->
+    <div id="modal-scanner" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-card w-full max-w-xl rounded-3xl overflow-hidden border border-slate-700/60 shadow-2xl flex flex-col max-h-[90vh]">
+            <!-- Header -->
+            <div class="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-paintbrush text-cyan-400"></i>
+                    <h3 class="font-outfit font-bold text-lg">Estudio de Creación de Dibujo</h3>
+                </div>
+                <button class="btn-close-modal text-slate-400 hover:text-white p-2">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Tabs: Canvas Draw vs Upload/Scan -->
+            <div class="flex border-b border-slate-800 bg-slate-900/30">
+                <button id="tab-draw-mode" class="flex-1 py-2.5 text-xs font-bold border-b-2 border-cyan-400 text-cyan-300 flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-pencil"></i>
+                    <span>Dibujar en Pantalla</span>
+                </button>
+                <button id="tab-scan-mode" class="flex-1 py-2.5 text-xs font-bold text-slate-400 hover:text-white flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-upload"></i>
+                    <span>Subir Imagen de Papel</span>
+                </button>
+            </div>
+
+            <!-- Content Area -->
+            <div class="p-4 overflow-y-auto flex-1 space-y-4">
+                <!-- Drawing Canvas View -->
+                <div id="view-draw-canvas" class="flex flex-col items-center space-y-3">
+                    <div class="relative bg-white rounded-2xl overflow-hidden shadow-inner border-2 border-slate-300 w-full max-w-[360px] aspect-square">
+                        <canvas id="drawing-canvas" width="360" height="360" class="cursor-crosshair w-full h-full touch-none"></canvas>
+                        <div class="absolute top-2 right-2 text-slate-400 text-[10px] pointer-events-none bg-slate-100/80 px-2 py-0.5 rounded-full">
+                            Papel Blanco Virtual
+                        </div>
+                    </div>
+
+                    <!-- Drawing Controls (Colors, Brush size, Clear) -->
+                    <div class="w-full flex items-center justify-between bg-slate-900/60 p-2.5 rounded-2xl border border-slate-800">
+                        <!-- Swatches -->
+                        <div class="flex items-center space-x-1.5" id="color-palette">
+                            <div class="color-swatch bg-emerald-600 active" data-color="#16a34a"></div>
+                            <div class="color-swatch bg-amber-500" data-color="#f59e0b"></div>
+                            <div class="color-swatch bg-rose-500" data-color="#f43f5e"></div>
+                            <div class="color-swatch bg-indigo-600" data-color="#4f46e5"></div>
+                            <div class="color-swatch bg-cyan-500" data-color="#06b6d4"></div>
+                            <div class="color-swatch bg-amber-900" data-color="#78350f"></div>
+                            <div class="color-swatch bg-slate-900" data-color="#0f172a"></div>
+                        </div>
+
+                        <!-- Brush Size & Clear -->
+                        <div class="flex items-center space-x-2">
+                            <input type="range" id="brush-size" min="3" max="24" value="8" class="w-20 accent-cyan-400">
+                            <button id="btn-clear-canvas" class="p-2 text-slate-400 hover:text-rose-400 text-xs font-semibold flex items-center space-x-1" title="Limpiar lienzo">
+                                <i class="fa-solid fa-eraser"></i>
+                                <span>Limpiar</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Upload/Scan View (Hidden by default) -->
+                <div id="view-scan-file" class="hidden flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-700 rounded-2xl bg-slate-900/30 text-center space-y-3">
+                    <i class="fa-solid fa-file-image text-4xl text-slate-500"></i>
+                    <div>
+                        <p class="text-sm font-semibold text-slate-200">Sube una foto de tu dibujo en papel</p>
+                        <p class="text-xs text-slate-400 mt-1">Soporta PNG, JPG. Se eliminará el fondo blanco automáticamente.</p>
+                    </div>
+                    <input type="file" id="file-input-scan" accept="image/*" class="hidden">
+                    <button onclick="document.getElementById('file-input-scan').click()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-xs font-bold text-white shadow-lg">
+                        Seleccionar Archivo
+                    </button>
+                </div>
+
+                <!-- Entity Classification Selector -->
+                <div class="bg-slate-900/80 p-3 rounded-2xl border border-slate-800 space-y-2">
+                    <label class="text-xs font-bold text-slate-300 flex items-center justify-between">
+                        <span>Categoría de Entidad</span>
+                        <span id="ai-detected-tag" class="text-[10px] text-cyan-400 bg-cyan-950/60 px-2 py-0.5 rounded-full border border-cyan-800">
+                            Auto-Detectado: Árbol
+                        </span>
+                    </label>
+                    <div class="grid grid-cols-3 gap-2" id="category-selector">
+                        <button class="cat-btn active p-2 rounded-xl border border-cyan-500 bg-cyan-500/20 text-xs text-cyan-200 font-semibold flex items-center space-x-1.5" data-type="tree">
+                            <i class="fa-solid fa-tree text-emerald-400"></i>
+                            <span>Árbol</span>
+                        </button>
+                        <button class="cat-btn p-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-semibold flex items-center space-x-1.5" data-type="flower">
+                            <i class="fa-solid fa-seedling text-rose-400"></i>
+                            <span>Flor</span>
+                        </button>
+                        <button class="cat-btn p-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-semibold flex items-center space-x-1.5" data-type="bee">
+                            <i class="fa-solid fa-bug text-amber-400"></i>
+                            <span>Abeja</span>
+                        </button>
+                        <button class="cat-btn p-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-semibold flex items-center space-x-1.5" data-type="bird">
+                            <i class="fa-solid fa-dove text-sky-400"></i>
+                            <span>Pájaro</span>
+                        </button>
+                        <button class="cat-btn p-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-semibold flex items-center space-x-1.5" data-type="house">
+                            <i class="fa-solid fa-house-chimney text-amber-600"></i>
+                            <span>Casa</span>
+                        </button>
+                        <button class="cat-btn p-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-semibold flex items-center space-x-1.5" data-type="person">
+                            <i class="fa-solid fa-user text-indigo-400"></i>
+                            <span>Persona</span>
+                        </button>
+                        <button class="cat-btn p-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-semibold flex items-center space-x-1.5" data-type="fish">
+                            <i class="fa-solid fa-fish text-cyan-400"></i>
+                            <span>Pez</span>
+                        </button>
+                        <button class="cat-btn p-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-semibold flex items-center space-x-1.5" data-type="vehicle">
+                            <i class="fa-solid fa-car text-purple-400"></i>
+                            <span>Vehículo</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer Action -->
+            <div class="p-4 border-t border-slate-800 bg-slate-900/50 flex justify-end space-x-3">
+                <button class="btn-close-modal px-4 py-2 rounded-xl glass-btn text-xs font-semibold">Cancelar</button>
+                <button id="btn-bring-to-life" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white font-bold text-xs shadow-lg shadow-cyan-500/30 flex items-center space-x-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>¡Dar Vida en AR!</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Weather & Time Controller -->
+    <div id="modal-weather" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-card w-full max-w-md rounded-3xl overflow-hidden border border-slate-700/60 p-5 space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-cloud-sun text-amber-400 text-lg"></i>
+                    <h3 class="font-outfit font-bold text-base">Control de Clima y Atmósfera</h3>
+                </div>
+                <button class="btn-close-modal text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Weather Buttons -->
+            <div class="space-y-2">
+                <label class="text-xs font-bold text-slate-300">Seleccionar Clima</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button class="weather-btn active p-3 rounded-2xl border border-amber-500 bg-amber-500/20 text-xs font-bold text-amber-200 flex items-center space-x-2" data-weather="sunny">
+                        <i class="fa-solid fa-sun text-lg text-amber-400"></i>
+                        <span>Soleado</span>
+                    </button>
+                    <button class="weather-btn p-3 rounded-2xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 flex items-center space-x-2" data-weather="rainy">
+                        <i class="fa-solid fa-cloud-showers-heavy text-lg text-cyan-400"></i>
+                        <span>Lluvia</span>
+                    </button>
+                    <button class="weather-btn p-3 rounded-2xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 flex items-center space-x-2" data-weather="snowy">
+                        <i class="fa-solid fa-snowflake text-lg text-sky-200"></i>
+                        <span>Nieve</span>
+                    </button>
+                    <button class="weather-btn p-3 rounded-2xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-300 flex items-center space-x-2" data-weather="windy">
+                        <i class="fa-solid fa-wind text-lg text-teal-300"></i>
+                        <span>Viento</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Time of Day Slider -->
+            <div class="space-y-2">
+                <div class="flex justify-between text-xs font-bold">
+                    <span class="text-slate-300">Hora del Día</span>
+                    <span id="time-display-text" class="text-amber-300">Mediodía (12:00)</span>
+                </div>
+                <input type="range" id="time-of-day-slider" min="0" max="24" step="0.5" value="12" class="w-full accent-amber-400">
+                <div class="flex justify-between text-[10px] text-slate-500">
+                    <span>Amanecer</span>
+                    <span>Mediodía</span>
+                    <span>Atardecer</span>
+                    <span>Noche</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Educational Codex Encyclopedia -->
+    <div id="modal-codex" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-card w-full max-w-lg rounded-3xl overflow-hidden border border-slate-700/60 p-5 space-y-4 max-h-[85vh] flex flex-col">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-book-bookmark text-indigo-400 text-lg"></i>
+                    <h3 class="font-outfit font-bold text-base">Codex del Ecosistema</h3>
+                </div>
+                <button class="btn-close-modal text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Codex Content Body -->
+            <div id="codex-content-body" class="overflow-y-auto space-y-4 flex-1 pr-1">
+                <!-- Entity Selected Info Card -->
+                <div id="codex-card-display" class="bg-slate-900/80 p-4 rounded-2xl border border-slate-800 space-y-3">
+                    <div class="flex items-center space-x-3">
+                        <div id="codex-icon-box" class="w-12 h-12 rounded-2xl bg-indigo-600/30 border border-indigo-500/50 flex items-center justify-center text-2xl text-indigo-300">
+                            <i class="fa-solid fa-tree"></i>
+                        </div>
+                        <div>
+                            <h4 id="codex-entity-title" class="font-bold text-base text-white">Árbol Roble Vivo</h4>
+                            <p id="codex-entity-category" class="text-xs text-emerald-400 font-semibold">Planta / Productor</p>
+                        </div>
+                    </div>
+                    
+                    <p id="codex-entity-description" class="text-xs text-slate-300 leading-relaxed">
+                        Los árboles son los pilares fundamentales del ecosistema AR. Absorben dióxido de carbono, producen oxígeno y sirven como refugio para aves e insectos polinizadores.
+                    </p>
+
+                    <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-950/50 p-2.5 rounded-xl">
+                        <div>
+                            <span class="text-slate-500 block">Rol en Ecosistema:</span>
+                            <span id="codex-role-text" class="font-semibold text-slate-200">Genera oxígeno y frutos</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500 block">Simbiosis:</span>
+                            <span id="codex-symbiosis-text" class="font-semibold text-slate-200">Atrae aves y abejas</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gemini AI Smart Ask Section -->
+                <div class="bg-gradient-to-br from-indigo-950/60 to-purple-950/60 p-4 rounded-2xl border border-indigo-800/40 space-y-2">
+                    <div class="flex items-center space-x-2 text-xs font-bold text-indigo-300">
+                        <i class="fa-solid fa-brain text-purple-400"></i>
+                        <span>Preguntar a la IA sobre este dibujo</span>
+                    </div>
+                    <div class="flex space-x-2">
+                        <input type="text" id="ai-question-input" placeholder="Ej. ¿Qué comen las abejas en invierno?" class="flex-1 bg-slate-900/90 text-xs text-white px-3 py-2 rounded-xl border border-slate-700 focus:outline-none focus:border-indigo-500">
+                        <button id="btn-ask-gemini" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-xs font-bold text-white flex items-center space-x-1">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
+                    </div>
+                    <div id="ai-answer-box" class="hidden text-xs text-slate-200 bg-slate-900/80 p-3 rounded-xl border border-indigo-900/50 leading-relaxed mt-2">
+                        <!-- Gemini answer injected here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Quests & Minigames -->
+    <div id="modal-quests" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-card w-full max-w-md rounded-3xl overflow-hidden border border-slate-700/60 p-5 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-list-check text-emerald-400 text-lg"></i>
+                    <h3 class="font-outfit font-bold text-base">Misiones del Ecosistema</h3>
+                </div>
+                <button class="btn-close-modal text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <!-- Quest item 1 -->
+                <div class="bg-slate-900/70 p-3 rounded-2xl border border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-base">
+                            <i class="fa-solid fa-tree"></i>
+                        </div>
+                        <div>
+                            <h5 class="text-xs font-bold text-slate-200">Reforestación Inicial</h5>
+                            <p class="text-[10px] text-slate-400">Dibuja y coloca 3 árboles en el mundo</p>
+                        </div>
+                    </div>
+                    <span id="quest-1-progress" class="text-xs font-extrabold text-cyan-400 bg-cyan-950 px-2.5 py-1 rounded-lg">0 / 3</span>
+                </div>
+
+                <!-- Quest item 2 -->
+                <div class="bg-slate-900/70 p-3 rounded-2xl border border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-base">
+                            <i class="fa-solid fa-bug"></i>
+                        </div>
+                        <div>
+                            <h5 class="text-xs font-bold text-slate-200">Patrulla de Polinización</h5>
+                            <p class="text-[10px] text-slate-400">Coloca una Flor y una Abeja cerca</p>
+                        </div>
+                    </div>
+                    <span id="quest-2-progress" class="text-xs font-extrabold text-amber-400 bg-amber-950 px-2.5 py-1 rounded-lg">Pendiente</span>
+                </div>
+
+                <!-- Quest item 3 -->
+                <div class="bg-slate-900/70 p-3 rounded-2xl border border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center text-base">
+                            <i class="fa-solid fa-house-chimney"></i>
+                        </div>
+                        <div>
+                            <h5 class="text-xs font-bold text-slate-200">Construir la Aldea</h5>
+                            <p class="text-[10px] text-slate-400">Crea 3 casas para fundar un pueblo</p>
+                        </div>
+                    </div>
+                    <span id="quest-3-progress" class="text-xs font-extrabold text-purple-400 bg-purple-950 px-2.5 py-1 rounded-lg">0 / 3</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: World Persistence Manager -->
+    <div id="modal-storage" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-card w-full max-w-md rounded-3xl overflow-hidden border border-slate-700/60 p-5 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-floppy-disk text-fuchsia-400 text-lg"></i>
+                    <h3 class="font-outfit font-bold text-base">Gestión de Mundos AR</h3>
+                </div>
+                <button class="btn-close-modal text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <button id="btn-save-world" class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold flex items-center justify-center space-x-2 shadow-lg shadow-emerald-500/20">
+                    <i class="fa-solid fa-download"></i>
+                    <span>Guardar Estado Actual en este Sitio</span>
+                </button>
+
+                <button id="btn-export-json" class="w-full py-2.5 rounded-2xl glass-btn text-slate-200 font-semibold flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-file-export"></i>
+                    <span>Exportar Mundo como Archivo JSON</span>
+                </button>
+
+                <button id="btn-clear-world" class="w-full py-2.5 rounded-2xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 font-semibold flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Reiniciar Ecosistema</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class AudioSynth {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playPop() {
+                if (!this.enabled) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(800, this.ctx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.08);
+            }
+
+            playChime() {
+                if (!this.enabled) return;
+                this.init();
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.06);
+                    gain.gain.setValueAtTime(0.2, this.ctx.currentTime + idx * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.06 + 0.3);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + idx * 0.06);
+                    osc.stop(this.ctx.currentTime + idx * 0.06 + 0.3);
+                });
+            }
+
+            playBuzz() {
+                if (!this.enabled) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(220, this.ctx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.2);
+            }
+        }
+
+        const audio = new AudioSynth();
+    </script>
+
+    <script>
+        class DrawingStudio {
+            constructor() {
+                this.canvas = document.getElementById('drawing-canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.isDrawing = false;
+                this.currentColor = '#16a34a';
+                this.brushSize = 8;
+                this.selectedCategory = 'tree';
+
+                this.setupEvents();
+                this.drawDefaultDrawing();
+            }
+
+            setupEvents() {
+                // Color swatches
+                document.querySelectorAll('.color-swatch').forEach(swatch => {
+                    swatch.addEventListener('click', (e) => {
+                        document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+                        e.target.classList.add('active');
+                        this.currentColor = e.target.dataset.color;
+                    });
+                });
+
+                // Brush size
+                document.getElementById('brush-size').addEventListener('input', (e) => {
+                    this.brushSize = e.target.value;
+                });
+
+                // Clear
+                document.getElementById('btn-clear-canvas').addEventListener('click', () => {
+                    this.ctx.fillStyle = '#ffffff';
+                    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                });
+
+                // Mouse/Touch Drawing
+                const startDraw = (e) => {
+                    this.isDrawing = true;
+                    this.draw(e);
+                };
+                const stopDraw = () => {
+                    this.isDrawing = false;
+                    this.ctx.beginPath();
+                };
+
+                this.canvas.addEventListener('mousedown', startDraw);
+                this.canvas.addEventListener('mousemove', (e) => this.draw(e));
+                this.canvas.addEventListener('mouseup', stopDraw);
+                this.canvas.addEventListener('mouseleave', stopDraw);
+
+                this.canvas.addEventListener('touchstart', (e) => { e.preventDefault(); startDraw(e.touches[0]); });
+                this.canvas.addEventListener('touchmove', (e) => { e.preventDefault(); this.draw(e.touches[0]); });
+                this.canvas.addEventListener('touchend', stopDraw);
+
+                // Category selection
+                document.querySelectorAll('.cat-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        document.querySelectorAll('.cat-btn').forEach(b => {
+                            b.classList.remove('active', 'border-cyan-500', 'bg-cyan-500/20', 'text-cyan-200');
+                            b.classList.add('border-slate-800', 'bg-slate-900', 'text-slate-300');
+                        });
+                        const target = e.currentTarget;
+                        target.classList.add('active', 'border-cyan-500', 'bg-cyan-500/20', 'text-cyan-200');
+                        this.selectedCategory = target.dataset.type;
+                        document.getElementById('ai-detected-tag').textContent = `Seleccionado: ${target.textContent.trim()}`;
+                    });
+                });
+            }
+
+            draw(e) {
+                if (!this.isDrawing) return;
+                const rect = this.canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+
+                this.ctx.lineWidth = this.brushSize;
+                this.ctx.lineCap = 'round';
+                this.ctx.strokeStyle = this.currentColor;
+
+                this.ctx.lineTo(x, y);
+                this.ctx.stroke();
+                this.ctx.beginPath();
+                this.ctx.moveTo(x, y);
+            }
+
+            drawDefaultDrawing() {
+                // Fill with white paper background
+                this.ctx.fillStyle = '#ffffff';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Draw a simple default tree outline
+                const c = this.ctx;
+                c.fillStyle = '#78350f';
+                c.fillRect(160, 200, 40, 100);
+
+                c.fillStyle = '#16a34a';
+                c.beginPath();
+                c.arc(180, 160, 70, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            // Extract drawing image with white background removed (transparent alpha channel)
+            getSegmentedTexture() {
+                const w = this.canvas.width;
+                const h = this.canvas.height;
+                const imgData = this.ctx.getImageData(0, 0, w, h);
+                const data = imgData.data;
+
+                // Create offscreen canvas for cutout
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = w;
+                offCanvas.height = h;
+                const offCtx = offCanvas.getContext('2d');
+                const outImgData = offCtx.createImageData(w, h);
+                const outData = outImgData.data;
+
+                for (let i = 0; i < data.length; i += 4) {
+                    const r = data[i];
+                    const g = data[i + 1];
+                    const b = data[i + 2];
+
+                    // Luminance threshold for paper white
+                    const lum = (0.299 * r + 0.587 * g + 0.114 * b);
+                    if (lum > 220) {
+                        outData[i + 3] = 0; // Transparent background
+                    } else {
+                        outData[i] = r;
+                        outData[i + 1] = g;
+                        outData[i + 2] = b;
+                        outData[i + 3] = 255;
+                    }
+                }
+
+                offCtx.putImageData(outImgData, 0, 0);
+                return offCanvas.toDataURL('image/png');
+            }
+        }
+    </script>
+
+    <script>
+        class ARWorldEngine {
+            constructor() {
+                this.container = document.getElementById('canvas-container');
+                this.entities = [];
+                this.selectedEntity = null;
+                this.currentWeather = 'sunny';
+                this.timeOfDay = 12; // 0 to 24
+                
+                // Quests progress
+                this.treesPlanted = 0;
+                this.housesBuilt = 0;
+                this.playerXP = 0;
+                this.playerLevel = 1;
+
+                this.initThree();
+                this.initEnvironment();
+                this.setupInteraction();
+                this.animate();
+            }
+
+            initThree() {
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x0f172a);
+                this.scene.fog = new THREE.FogExp2(0x0f172a, 0.02);
+
+                this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.camera.position.set(0, 6, 10);
+                this.camera.lookAt(0, 0, 0);
+
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.container.appendChild(this.renderer.domElement);
+
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+
+            initEnvironment() {
+                // Ambient & Directional Sun Light
+                this.ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+                this.scene.add(this.ambientLight);
+
+                this.sunLight = new THREE.DirectionalLight(0xfff5ea, 1.2);
+                this.sunLight.position.set(10, 20, 10);
+                this.sunLight.castShadow = true;
+                this.sunLight.shadow.mapSize.width = 1024;
+                this.sunLight.shadow.mapSize.height = 1024;
+                this.scene.add(this.sunLight);
+
+                // AR Plane Floor (Grass/Ground)
+                const groundGeo = new THREE.PlaneGeometry(30, 30);
+                const groundMat = new THREE.MeshStandardMaterial({
+                    color: 0x15803d,
+                    roughness: 0.8,
+                    metalness: 0.1
+                });
+                this.ground = new THREE.Mesh(groundGeo, groundMat);
+                this.ground.rotation.x = -Math.PI / 2;
+                this.ground.receiveShadow = true;
+                this.scene.add(this.ground);
+
+                // Stylized Grid Overlay (Simulating AR plane detection)
+                const grid = new THREE.GridHelper(30, 30, 0x34d399, 0x166534);
+                grid.position.y = 0.01;
+                this.scene.add(grid);
+
+                // Water Pond Body
+                const waterGeo = new THREE.CircleGeometry(3.5, 32);
+                const waterMat = new THREE.MeshStandardMaterial({
+                    color: 0x0284c7,
+                    roughness: 0.1,
+                    metalness: 0.8,
+                    transparent: true,
+                    opacity: 0.85
+                });
+                this.waterPond = new THREE.Mesh(waterGeo, waterMat);
+                this.waterPond.rotation.x = -Math.PI / 2;
+                this.waterPond.position.set(-5, 0.02, -2);
+                this.scene.add(this.waterPond);
+
+                // Weather Particle System
+                this.initWeatherParticles();
+            }
+
+            initWeatherParticles() {
+                const particleCount = 400;
+                const geometry = new THREE.BufferGeometry();
+                const positions = new Float32Array(particleCount * 3);
+
+                for (let i = 0; i < particleCount * 3; i += 3) {
+                    positions[i] = (Math.random() - 0.5) * 30;
+                    positions[i + 1] = Math.random() * 15;
+                    positions[i + 2] = (Math.random() - 0.5) * 30;
+                }
+
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                const material = new THREE.PointsMaterial({
+                    color: 0x38bdf8,
+                    size: 0.15,
+                    transparent: true,
+                    opacity: 0.6
+                });
+
+                this.weatherParticles = new THREE.Points(geometry, material);
+                this.weatherParticles.visible = false;
+                this.scene.add(this.weatherParticles);
+            }
+
+            setWeather(type) {
+                this.currentWeather = type;
+                if (type === 'rainy') {
+                    this.weatherParticles.material.color.setHex(0x38bdf8);
+                    this.weatherParticles.visible = true;
+                    this.ambientLight.intensity = 0.4;
+                } else if (type === 'snowy') {
+                    this.weatherParticles.material.color.setHex(0xf1f5f9);
+                    this.weatherParticles.visible = true;
+                    this.ambientLight.intensity = 0.8;
+                } else {
+                    this.weatherParticles.visible = false;
+                    this.ambientLight.intensity = 0.7;
+                }
+
+                // Notify entities of weather change
+                this.entities.forEach(ent => ent.onWeatherChanged(type));
+            }
+
+            setTimeOfDay(hour) {
+                this.timeOfDay = hour;
+                const angle = ((hour - 6) / 12) * Math.PI;
+                this.sunLight.position.x = Math.cos(angle) * 20;
+                this.sunLight.position.y = Math.sin(angle) * 20;
+
+                // Night sky color adjustments
+                if (hour < 6 || hour > 18) {
+                    this.scene.background.setHex(0x020617);
+                    this.ambientLight.intensity = 0.2;
+                } else {
+                    this.scene.background.setHex(0x0f172a);
+                }
+            }
+
+            spawnEntityFromTexture(dataUrl, type, position = null) {
+                const textureLoader = new THREE.TextureLoader();
+                textureLoader.load(dataUrl, (tex) => {
+                    tex.minFilter = THREE.LinearFilter;
+                    
+                    // Create double-sided 2.5D Billboard Mesh
+                    const planeGeo = new THREE.PlaneGeometry(1.5, 1.5);
+                    const planeMat = new THREE.MeshStandardMaterial({
+                        map: tex,
+                        transparent: true,
+                        alphaTest: 0.1,
+                        side: THREE.DoubleSide
+                    });
+
+                    const mesh = new THREE.Mesh(planeGeo, planeMat);
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+
+                    // Random offset around ground if position not provided
+                    const posX = position ? position.x : (Math.random() - 0.5) * 8;
+                    const posZ = position ? position.z : (Math.random() - 0.5) * 8;
+                    mesh.position.set(posX, 0.75, posZ);
+
+                    this.scene.add(mesh);
+
+                    // Attach Ecosystem Logic Controller
+                    const entityObj = new EntityController(mesh, type, this);
+                    this.entities.push(entityObj);
+
+                    // Play audio pop
+                    audio.playPop();
+
+                    // Update metrics
+                    this.updateEcosystemMetrics(type);
+                    this.addXP(25);
+                });
+            }
+
+            updateEcosystemMetrics(addedType = null) {
+                if (addedType === 'tree') this.treesPlanted++;
+                if (addedType === 'house') this.housesBuilt++;
+
+                document.getElementById('entity-count-badge').textContent = `${this.entities.length} Entidades`;
+
+                // Check Forest Threshold
+                const trees = this.entities.filter(e => e.type === 'tree').length;
+                const houses = this.entities.filter(e => e.type === 'house').length;
+
+                const statusText = document.getElementById('eco-status-text');
+                if (trees >= 4) {
+                    statusText.textContent = "¡Bosque Denso Formado!";
+                    showToast("Ecosistema", "¡Se ha formado un Bosque denso! Aumenta la vida silvestre.");
+                } else if (houses >= 3) {
+                    statusText.textContent = "¡Aldea Fundada!";
+                    showToast("Civilización", "¡Se ha fundado una Aldea! Los pobladores transitan.");
+                } else {
+                    statusText.textContent = "Pradera Viva";
+                }
+
+                // Quest tracking
+                document.getElementById('quest-1-progress').textContent = `${Math.min(trees, 3)} / 3`;
+                document.getElementById('quest-3-progress').textContent = `${Math.min(houses, 3)} / 3`;
+            }
+
+            addXP(amount) {
+                this.playerXP += amount;
+                if (this.playerXP >= 100) {
+                    this.playerLevel++;
+                    this.playerXP = 0;
+                    audio.playChime();
+                    showToast("¡Nivel Completado!", `¡Has alcanzado el Nivel ${this.playerLevel}!`);
+                }
+                document.getElementById('player-level').textContent = this.playerLevel;
+                document.getElementById('xp-bar').style.width = `${this.playerXP}%`;
+            }
+
+            setupInteraction() {
+                this.raycaster = new THREE.Raycaster();
+                this.mouse = new THREE.Vector2();
+
+                const onPointerDown = (e) => {
+                    this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                    this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+                    this.raycaster.setFromCamera(this.mouse, this.camera);
+                    const intersects = this.raycaster.intersectObjects(this.entities.map(e => e.mesh));
+
+                    if (intersects.length > 0) {
+                        const hitMesh = intersects[0].object;
+                        const foundEnt = this.entities.find(e => e.mesh === hitMesh);
+                        if (foundEnt) {
+                            this.selectEntity(foundEnt);
+                        }
+                    } else {
+                        this.deselectEntity();
+                    }
+                };
+
+                window.addEventListener('click', onPointerDown);
+            }
+
+            selectEntity(entity) {
+                this.selectedEntity = entity;
+                document.getElementById('entity-toolbar').classList.remove('hidden');
+                document.getElementById('selected-entity-name').textContent = entity.getCategoryLabel();
+                entity.onInteract();
+            }
+
+            deselectEntity() {
+                this.selectedEntity = null;
+                document.getElementById('entity-toolbar').classList.add('hidden');
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+
+                const time = Date.now() * 0.001;
+
+                // Update weather particles
+                if (this.weatherParticles && this.weatherParticles.visible) {
+                    const pos = this.weatherParticles.geometry.attributes.position.array;
+                    for (let i = 1; i < pos.length; i += 3) {
+                        pos[i] -= this.currentWeather === 'rainy' ? 0.3 : 0.05;
+                        if (pos[i] < 0) pos[i] = 15;
+                    }
+                    this.weatherParticles.geometry.attributes.position.needsUpdate = true;
+                }
+
+                // Tick AI behavior for all entities
+                this.entities.forEach(ent => ent.tick(time));
+
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        class EntityController {
+            constructor(mesh, type, world) {
+                this.mesh = mesh;
+                this.type = type;
+                this.world = world;
+                this.scale = 1.0;
+                this.speed = 0.02;
+
+                // Initial position target
+                this.targetPos = mesh.position.clone();
+            }
+
+            getCategoryLabel() {
+                const labels = {
+                    tree: 'Árbol', flower: 'Flor', bee: 'Abeja', bird: 'Pájaro',
+                    house: 'Casa', person: 'Persona', fish: 'Pez', vehicle: 'Vehículo'
+                };
+                return labels[this.type] || 'Dibujo';
+            }
+
+            tick(time) {
+                // Category specific autonomous AI behaviors
+                if (this.type === 'bee') {
+                    // Buzz towards nearest flower
+                    this.mesh.position.x += Math.sin(time * 3) * 0.01;
+                    this.mesh.position.y = 1.0 + Math.sin(time * 6) * 0.2;
+                } else if (this.type === 'bird') {
+                    // Fly in high circular orbits
+                    this.mesh.position.x = Math.cos(time * 0.5) * 6;
+                    this.mesh.position.z = Math.sin(time * 0.5) * 6;
+                    this.mesh.position.y = 3.0 + Math.sin(time * 2) * 0.3;
+                } else if (this.type === 'fish') {
+                    // Swim inside water pond bounds
+                    this.mesh.position.x = -5 + Math.cos(time) * 1.5;
+                    this.mesh.position.z = -2 + Math.sin(time) * 1.5;
+                    this.mesh.position.y = 0.2;
+                } else if (this.type === 'person') {
+                    // Gentle wander pulse
+                    this.mesh.position.x += Math.sin(time * 0.8) * 0.005;
+                }
+            }
+
+            onInteract() {
+                // Jump / Spin reaction
+                audio.playBuzz();
+                const startY = this.mesh.position.y;
+                let frame = 0;
+                const animateJump = () => {
+                    frame++;
+                    this.mesh.position.y = startY + Math.sin((frame / 20) * Math.PI) * 0.5;
+                    if (frame < 20) requestAnimationFrame(animateJump);
+                    else this.mesh.position.y = startY;
+                };
+                animateJump();
+            }
+
+            onWeatherChanged(weather) {
+                if (weather === 'rainy' && this.type === 'tree') {
+                    // Trees grow slightly faster in rain
+                    this.mesh.scale.set(1.2, 1.2, 1.2);
+                }
+            }
+        }
+    </script>
+
+    <script>
+        let worldEngine;
+        let drawingStudio;
+
+        // Toast Helper
+        function showToast(title, message) {
+            const toast = document.getElementById('toast-notification');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-body').textContent = message;
+            toast.classList.remove('translate-x-80');
+            setTimeout(() => {
+                toast.classList.add('translate-x-80');
+            }, 4000);
+        }
+
+        window.onload = () => {
+            worldEngine = new ARWorldEngine();
+            drawingStudio = new DrawingStudio();
+
+            // Modal Open/Close handlers
+            const setupModal = (btnId, modalId) => {
+                document.getElementById(btnId).addEventListener('click', () => {
+                    document.getElementById(modalId).classList.remove('hidden');
+                });
+            };
+
+            setupModal('btn-open-scanner', 'modal-scanner');
+            setupModal('btn-open-weather', 'modal-weather');
+            setupModal('btn-open-codex', 'modal-codex');
+            setupModal('btn-open-quests', 'modal-quests');
+            setupModal('btn-open-storage', 'modal-storage');
+
+            document.querySelectorAll('.btn-close-modal').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.target.closest('.fixed').classList.add('hidden');
+                });
+            });
+
+            // Bring to life button
+            document.getElementById('btn-bring-to-life').addEventListener('click', () => {
+                const textureUrl = drawingStudio.getSegmentedTexture();
+                worldEngine.spawnEntityFromTexture(textureUrl, drawingStudio.selectedCategory);
+                document.getElementById('modal-scanner').classList.add('hidden');
+                showToast("¡Dibujo Vio la Luz!", "Tu dibujo ha cobrado vida en el ecosistema AR.");
+            });
+
+            // Weather buttons
+            document.querySelectorAll('.weather-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.weather-btn').forEach(b => b.classList.remove('active', 'border-amber-500', 'bg-amber-500/20', 'text-amber-200'));
+                    const target = e.currentTarget;
+                    target.classList.add('active', 'border-amber-500', 'bg-amber-500/20', 'text-amber-200');
+                    worldEngine.setWeather(target.dataset.weather);
+                });
+            });
+
+            // Time of day slider
+            document.getElementById('time-of-day-slider').addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                worldEngine.setTimeOfDay(val);
+                document.getElementById('time-display-text').textContent = `Hora: ${Math.floor(val)}:00`;
+            });
+
+            // Entity Toolbar actions
+            document.getElementById('btn-entity-deselect').addEventListener('click', () => {
+                worldEngine.deselectEntity();
+            });
+
+            document.getElementById('btn-entity-delete').addEventListener('click', () => {
+                if (worldEngine.selectedEntity) {
+                    worldEngine.scene.remove(worldEngine.selectedEntity.mesh);
+                    worldEngine.entities = worldEngine.entities.filter(e => e !== worldEngine.selectedEntity);
+                    worldEngine.deselectEntity();
+                    worldEngine.updateEcosystemMetrics();
+                }
+            });
+
+            document.getElementById('btn-ask-gemini').addEventListener('click', async () => {
+                const qInput = document.getElementById('ai-question-input');
+                const answerBox = document.getElementById('ai-answer-box');
+                if (!qInput.value.trim()) return;
+
+                answerBox.classList.remove('hidden');
+                answerBox.textContent = "Consultando a la IA...";
+
+                try {
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                    
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: `Responde en un párrafo corto y educativo en español para niños sobre: ${qInput.value}` }] }]
+                        })
+                    });
+
+                    const result = await response.json();
+                    const reply = result.candidates?.[0]?.content?.parts?.[0]?.text || "No se pudo obtener información.";
+                    answerBox.textContent = reply;
+                } catch (err) {
+                    answerBox.textContent = "Información educativa: Las criaturas y árboles en este ecosistema viven en equilibrio simbiótico.";
+                }
+            });
+        };
+    </script>
+</body>
+</html>
