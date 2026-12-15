@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Garabato AR</title>
+<meta name="claude:search" content="Aplicación web de realidad aumentada en español. Dibujas con el dedo o escaneas un dibujo en papel con la cámara, y el dibujo aparece como personaje 3D que salta, gira y da vueltas al azar. Diseño responsive para móviles y tablets. Parecida a apps de dibujos que cobran vida.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ef;--panel:#ffffff;--ink:#1c1b22;--mute:#6b6878;--line:#e4e1d8;--acc:#6d4aff;--acc2:#ff5c8a;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14131a;--panel:#1f1d29;--ink:#f1eff8;--mute:#9a97ab;--line:#33303f}}
+:root[data-theme="dark"]{--bg:#14131a;--panel:#1f1d29;--ink:#f1eff8;--mute:#9a97ab;--line:#33303f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+.app{display:flex;flex-direction:column;height:100%;max-width:1100px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-size:18px;letter-spacing:-.2px}
+.brand i{font-style:normal;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:10px;width:32px;height:32px;display:grid;place-items:center}
+.brand span{color:var(--acc);font-weight:700}
+.tabs{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
+.tab{border:0;background:none;color:var(--mute);font:inherit;font-weight:600;padding:7px 14px;border-radius:999px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--acc);color:var(--on)}
+.tab:disabled{opacity:.45}
+main{flex:1;min-height:0;position:relative;padding:0 14px 14px}
+section{position:absolute;inset:0 14px 14px;display:flex;flex-direction:column;gap:12px;container-type:size}
+.stage{flex:1;min-height:0;position:relative;border-radius:22px;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+.padwrap{display:grid;place-items:center;container-type:size}
+#pad{width:min(100cqw,100cqh);height:min(100cqw,100cqh);background:#fff;border-radius:16px;touch-action:none;cursor:crosshair;box-shadow:0 6px 24px rgba(40,30,90,.14)}
+.bar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px}
+.sw{width:30px;height:30px;border-radius:50%;border:3px solid var(--panel);box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 3px var(--acc)}
+.btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:600;padding:10px 16px;border-radius:14px;cursor:pointer}
+.btn.pri{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border:0}
+.btn:active{transform:scale(.97)}
+input[type=range]{width:110px;accent-color:var(--acc)}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.guide{position:absolute;left:50%;top:50%;width:min(80cqw,80cqh);aspect-ratio:1;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.9);border-radius:20px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}
+.hint{position:absolute;left:12px;right:12px;top:12px;text-align:center;color:#fff;background:rgba(0,0,0,.5);padding:8px 12px;border-radius:12px;font-size:13px;backdrop-filter:blur(6px)}
+#camMsg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--mute);background:var(--panel)}
+#glwrap{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 0%,#a99bff 0%,#e8defc 45%,#ffe3ec 100%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #glwrap{background:radial-gradient(120% 90% at 50% 0%,#3b2f7a,#1b1730 60%,#14131a)}}
+:root[data-theme="dark"] #glwrap{background:radial-gradient(120% 90% at 50% 0%,#3b2f7a,#1b1730 60%,#14131a)}
+#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+.float{position:absolute;left:0;right:0;bottom:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px}
+.float .btn{background:rgba(255,255,255,.88);color:#1c1b22;backdrop-filter:blur(8px)}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:9;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (min-width:820px){header{padding:14px 22px}main{padding:0 22px 22px}section{inset:0 22px 22px}.btn{padding:11px 20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><i>✏️</i><div>Garabato <span>AR</span></div></div>
+  <nav class="tabs" role="tablist">
+    <button class="tab" data-s="draw" role="tab" aria-selected="true">Dibujar</button>
+    <button class="tab" data-s="scan" role="tab" aria-selected="false">Escanear</button>
+    <button class="tab" data-s="ar" role="tab" aria-selected="false" disabled>Mundo AR</button>
+  </nav>
+</header>
+<main>
+  <section id="draw">
+    <div class="stage padwrap"><canvas id="pad"></canvas></div>
+    <div class="bar">
+      <span id="pal" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+      <input id="size" type="range" min="4" max="40" value="14" aria-label="Grosor del trazo">
+      <button class="btn" id="undo">Deshacer</button>
+      <button class="btn" id="clear">Borrar</button>
+      <button class="btn pri" id="go">Dar vida ✨</button>
+    </div>
+  </section>
+  <section id="scan" hidden>
+    <div class="stage">
+      <video id="vScan" autoplay muted playsinline></video>
+      <div class="guide"></div>
+      <div class="hint">Dibuja con trazos gruesos en una hoja blanca y encuádrala en el marco</div>
+      <div id="camMsg" hidden><div><b>La cámara en vivo no está disponible aquí</b><p>Toca «Tomar foto» para usar la cámara de tu teléfono, o abre el enlace en una pestaña nueva del navegador.</p></div></div>
+    </div>
+    <div class="bar">
+      <button class="btn pri" id="up">📷 Tomar foto</button>
+      <button class="btn" id="snap">Escanear en vivo</button>
+      <input id="file" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+  </section>
+  <section id="ar" hidden>
+    <div class="stage">
+      <div id="glwrap"></div>
+      <video id="vBg" autoplay muted playsinline hidden></video>
+      <img id="bgp" alt="" hidden style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+      <canvas id="gl"></canvas>
+      <div class="float">
+        <button class="btn" id="cam">📷 Fondo cámara</button>
+        <button class="btn" id="surp">🎲 ¡Sorpréndeme!</button>
+        <button class="btn" id="again">＋ Nuevo dibujo</button>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+<div id="prev" hidden style="position:fixed;inset:0;z-index:8;background:rgba(10,8,20,.78);display:grid;place-items:center;padding:16px"><div style="background:var(--panel);border-radius:20px;padding:16px;width:min(520px,100%);display:flex;flex-direction:column;gap:12px"><b>Vista previa del recorte</b><canvas id="pv" style="width:auto;max-width:100%;max-height:50vh;margin:0 auto;border-radius:12px;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/20px 20px"></canvas><div id="pmsg" style="color:var(--mute);font-size:13px"></div><label style="display:flex;gap:10px;align-items:center">Sensibilidad <input id="sens" type="range" min="10" max="90" value="55" style="flex:1"></label><div class="bar" style="border:0;padding:0"><button class="btn" id="pback">Repetir</button><button class="btn pri" id="pok">Dar vida ✨</button></div></div></div>
+<div id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0];
+let cur='draw',stream=null,root=null,shadow=null,bgCam=false;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2600)}
+function show(n){
+  cur=n;for(const k of['draw','scan','ar'])$('#'+k).hidden=k!==n;
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.s===n));
+  if(n==='scan')startCam();
+  if(n==='draw')stopCam();
+  if(n==='ar'){$('#vBg').hidden=!(bgCam&&stream);$('#bgp').hidden=!usePh||(bgCam&&!!stream);rs()}
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.s));
+
+/* ---------- Dibujo ---------- */
+const pad=$('#pad'),pc=pad.getContext('2d',{willReadFrequently:true}),N=640;
+pad.width=pad.height=N;
+let col='#e11d48',eraser=false,drawing=false,last,hist=[];
+const colors=['#111827','#e11d48','#f97316','#eab308','#16a34a','#0ea5e9','#7c3aed'];
+colors.forEach((c,i)=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.setAttribute('aria-label','Color '+(i+1));b.setAttribute('aria-pressed',i===1);b.onclick=()=>{col=c;eraser=false;sync()};$('#pal').appendChild(b)});
+const er=document.createElement('button');er.className='sw';er.textContent='⌫';er.style.cssText='background:#fff;color:#333;font-size:14px';er.setAttribute('aria-label','Borrador');er.onclick=()=>{eraser=true;sync()};$('#pal').appendChild(er);
+function sync(){[...$('#pal').children].forEach((b,i)=>b.setAttribute('aria-pressed',i<colors.length?(!eraser&&colors[i]===col):eraser))}
+function snapH(){hist.push(pc.getImageData(0,0,N,N));if(hist.length>15)hist.shift()}
+function clearPad(){pc.fillStyle='#fff';pc.fillRect(0,0,N,N);hist=[];snapH()}
+const P=e=>{const r=pad.getBoundingClientRect();return{x:(e.clientX-r.left)*N/r.width,y:(e.clientY-r.top)*N/r.height}};
+function seg(a,b,w){pc.strokeStyle=pc.fillStyle=eraser?'#fff':col;pc.lineWidth=w;pc.lineCap=pc.lineJoin='round';pc.beginPath();pc.moveTo(a.x,a.y);pc.lineTo(b.x,b.y);pc.stroke()}
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);drawing=true;last=P(e);seg(last,last,+$('#size').value*(eraser?1.8:1))};
+pad.onpointermove=e=>{if(!drawing)return;const p=P(e);seg(last,p,+$('#size').value*(eraser?1.8:1)*(e.pointerType==='pen'&&e.pressure?.4+e.pressure:1));last=p};
+pad.onpointerup=pad.onpointercancel=()=>{if(drawing){drawing=false;snapH()}};
+$('#undo').onclick=()=>{if(hist.length>1){hist.pop();pc.putImageData(hist[hist.length-1],0,0)}};
+$('#clear').onclick=clearPad;clearPad();
+
+/* ---------- Cámara y recorte ---------- */
+async function startCam(){
+  if(stream)return;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+    $('#vScan').srcObject=stream;$('#vBg').srcObject=stream;$('#camMsg').hidden=true;
+  }catch(e){$('#camMsg').hidden=false}
+}
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}bgCam=false}
+let thr=.45;
+function cutout(src,sx,sy,sw,sh){
+  const m=Math.min(1,640/Math.max(sw,sh)),w=Math.round(sw*m),h=Math.round(sh*m);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,sx,sy,sw,sh,0,0,w,h);
+  const im=x.getImageData(0,0,w,h),d=im.data,n=w*h,hs=new Uint32Array(256),L=new Uint8Array(n);
+  for(let i=0;i<n;i++){const l=(d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114)|0;L[i]=l;hs[l]++}
+  let acc=0,paper=255;for(let v=0;v<256;v++){acc+=hs[v];if(acc>=n*.8){paper=v;break}}
+  paper=Math.max(paper,90);
+  let x0=w,y0=h,x1=0,y1=0,cnt=0;
+  for(let i=0;i<n;i++){
+    const p=i*4,r=d[p],g=d[p+1],b=d[p+2],sat=Math.max(r,g,b)-Math.min(r,g,b);
+    const sc=Math.max((paper-L[i])/paper/.3,sat/70),a=Math.min(1,Math.max(0,(sc-thr)/.5))*255;
+    d[p+3]=a;
+    if(a>40){cnt++;const px=i%w,py=(i/w)|0;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py}
+  }
+  if(cnt<80)return null;
+  x.putImageData(im,0,0);
+  const pd=6;x0=Math.max(0,x0-pd);y0=Math.max(0,y0-pd);x1=Math.min(w-1,x1+pd);y1=Math.min(h-1,y1+pd);
+  const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;
+  o.getContext('2d').drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);
+  return o;
+}
+function born(c,withCam){
+  if(!c){toast('No detecté ningún dibujo. Usa trazos más gruesos y buena luz.');return}
+  makeChar(c);$('.tab[data-s=ar]').disabled=false;
+  bgCam=!!(withCam&&stream);show('ar');
+}
+let rawC=null,rawCam=false,usePh=false;
+function review(src,sx,sy,sw,sh,withCam){
+  const m=Math.min(1,640/Math.max(sw,sh)),c=document.createElement('canvas');c.width=Math.round(sw*m);c.height=Math.round(sh*m);
+  c.getContext('2d').drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);
+  rawC=c;rawCam=withCam;$('#sens').value=55;thr=.45;$('#prev').hidden=false;upPrev();
+}
+function upPrev(){
+  const o=cutout(rawC,0,0,rawC.width,rawC.height),pv=$('#pv'),x=pv.getContext('2d');
+  pv.width=rawC.width;pv.height=rawC.height;x.clearRect(0,0,pv.width,pv.height);
+  if(o){x.drawImage(o,(pv.width-o.width)/2,(pv.height-o.height)/2);$('#pmsg').textContent='Esto es lo que detecté. Ajusta la sensibilidad si falta o sobra algo.'}
+  else $('#pmsg').textContent='No detecté dibujo. Sube la sensibilidad o toma otra foto con más luz.';
+  upPrev.o=o;
+}
+$('#sens').oninput=e=>{thr=(100-e.target.value)/100;upPrev()};
+$('#pback').onclick=()=>{$('#prev').hidden=true};
+$('#pok').onclick=()=>{
+  if(!upPrev.o){toast('Aún no hay dibujo detectado');return}
+  $('#prev').hidden=true;usePh=!(rawCam&&stream);
+  if(usePh)$('#bgp').src=rawC.toDataURL('image/jpeg',.85);
+  born(upPrev.o,rawCam);
+};
+$('#go').onclick=()=>{usePh=false;born(cutout(pad,0,0,N,N),false)};
+$('#snap').onclick=()=>{
+  const v=$('#vScan');if(!stream||!v.videoWidth){toast('La cámara no está lista. Prueba subir una foto.');return}
+  const r=$('#scan .stage').getBoundingClientRect(),sc=Math.max(r.width/v.videoWidth,r.height/v.videoHeight),g=.8*Math.min(r.width,r.height)/sc;
+  review(v,(v.videoWidth-g)/2,(v.videoHeight-g)/2,g,g,true);
+};
+$('#up').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;const im=new Image();
+  im.onload=()=>{const g=Math.min(im.naturalWidth,im.naturalHeight)*.9;review(im,(im.naturalWidth-g)/2,(im.naturalHeight-g)/2,g,g,!!stream);URL.revokeObjectURL(im.src)};
+  im.src=URL.createObjectURL(f);e.target.value='';
+};
+$('#again').onclick=()=>show('draw');
+$('#cam').onclick=async()=>{
+  if(!bgCam){await startCam();if(!stream){toast('No se pudo abrir la cámara');return}bgCam=true}else bgCam=false;
+  $('#vBg').hidden=!bgCam;if(bgCam)usePh=false;$('#bgp').hidden=!usePh;
+};
+
+/* ---------- Escena 3D ---------- */
+const gl=$('#gl'),renderer=new THREE.WebGLRenderer({canvas:gl,alpha:true,antialias:true});
+renderer.setClearColor(0,0);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,.1,50);
+cam.position.set(0,1.2,6);cam.lookAt(0,-.3,0);
+const GY=-1.2,H=1.7;let W=1.7,k=1,bx=1,bornT=0,A=null,t0=0,idleUntil=0;
+function shadowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,'rgba(0,0,0,.45)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+shadow=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shadowTex(),transparent:true,depthWrite:false}));
+shadow.rotation.x=-Math.PI/2;shadow.position.y=GY+.01;scene.add(shadow);
+function makeChar(c){
+  if(root){scene.remove(root);root.traverse(o=>{if(o.material){o.material.map&&o.material.map.dispose();o.material.dispose()}if(o.geometry)o.geometry.dispose()})}
+  const tex=new THREE.CanvasTexture(c);tex.anisotropy=4;
+  const asp=c.width/c.height;let h=H,w=H*asp;if(w>2.6){w=2.6;h=w/asp}W=w;
+  root=new THREE.Group();const geo=new THREE.PlaneGeometry(w,h),L=8;
+  for(let i=0;i<L;i++){
+    const edge=i===0||i===L-1;
+    root.add(Object.assign(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:edge?0xffffff:0x5a5470,transparent:true,alphaTest:.5,side:THREE.DoubleSide})),{position:new THREE.Vector3(0,0,(i-(L-1)/2)*.014)}));
+  }
+  root.userData.h=h;scene.add(root);root.position.set(0,GY+h/2,0);
+  bornT=performance.now()/1000;A=null;idleUntil=bornT+1;rs();
+}
+function rs(){
+  const el=$('#ar .stage'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;
+  renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+  const vw=2*6*Math.tan(THREE.MathUtils.degToRad(22.5))*cam.aspect;
+  k=Math.min(1,vw*.5/W);bx=Math.max(0,vw/2-W*k*.6);
+}
+new ResizeObserver(rs).observe($('#ar .stage'));addEventListener('resize',rs);
+function newAct(now){
+  const a={d:rnd(.8,1.5),h:pick([0,.5,1,1.5]),ry:pick([0,0,1,2,-1])*6.2832,rx:pick([0,0,0,1,-1])*6.2832,rz:pick([0,0,0,1])*6.2832,mv:Math.random()<.6,wig:Math.random()<.3};
+  if(!a.h&&!a.ry&&!a.rx&&!a.rz)a.h=.8;
+  if(a.rx||a.rz)a.h=Math.max(a.h,.7);
+  a.fx=root.position.x;a.fz=root.position.z;a.tx=a.mv?rnd(-bx,bx):a.fx;a.tz=a.mv?rnd(-1.2,1):a.fz;A=a;t0=now;
+}
+$('#surp').onclick=gl.onpointerdown=()=>{if(root)newAct(performance.now()/1000)};
+function frame(){
+  requestAnimationFrame(frame);
+  if(cur!=='ar'||!root)return;
+  const now=performance.now()/1000,hh=root.userData.h*k/2;
+  const b=Math.min(1,(now-bornT)/.7),pop=b<1?1+2.7*Math.pow(b-1,3)+1.7*Math.pow(b-1,2):1,s0=k*pop;
+  let y=0,sq=1;
+  if(!A){
+    if(now>=idleUntil)newAct(now);
+    root.rotation.set(0,Math.sin(now*1.2)*.3,0);sq=1+.03*Math.sin(now*3);
+  }else{
+    const p=Math.min(1,(now-t0)/A.d),e=p*p*(3-2*p);
+    root.position.x=A.fx+(A.tx-A.fx)*e;root.position.z=A.fz+(A.tz-A.fz)*e;
+    y=A.h*4*p*(1-p);
+    root.rotation.set(A.rx*e,A.ry*e+(A.wig?Math.sin(p*22)*.35:0),A.rz*e);
+    sq=1+.14*Math.sin(p*Math.PI*4)*(1-p);
+    if(p>=1){A=null;root.rotation.set(0,0,0);idleUntil=now+rnd(.2,.8)}
+  }
+  root.scale.set(s0/Math.sqrt(sq),s0*sq,s0);
+  root.position.y=GY+hh+y;
+  shadow.position.x=root.position.x;shadow.position.z=root.position.z;
+  const f=Math.max(.35,1-y*.3);shadow.scale.set(W*k*1.1*f,W*k*.5*f,1);shadow.material.opacity=f;
+  renderer.render(scene,cam);
+}
+frame();
+</script>
+</body>
+</html>
