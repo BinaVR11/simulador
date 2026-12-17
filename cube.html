@@ -8,28 +8,22 @@ canvas{touch-action:none;display:block}
 #hud{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px}
 button{font:700 14px inherit;font-family:inherit;border:3px solid #241b4b;border-radius:12px;background:#fff;color:#241b4b;padding:8px 12px;box-shadow:0 3px 0 #241b4b;cursor:pointer}
 #vr{background:#ffc93c}
-#info{position:fixed;top:8px;left:8px;width:min(300px,60vw);border:3px solid #241b4b;border-radius:14px}
-#help{position:fixed;top:8px;right:8px;width:190px;font-size:12px;background:#fffc;border-radius:10px;padding:8px;color:#241b4b}
-@media(max-width:650px){#help{display:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
 <div id="hud"><button id="vr">Entrar en VR</button></div>
-<div id="help">Ratón: mover y clic para soltar. Botón derecho: girar cámara.<br>Teclas: flechas/WASD mover, Q E R F girar, Espacio soltar, U deshacer.</div>
 <script type="module">
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const V=THREE.Vector3, S=.07, INK=0x241b4b, COL=[0xff6b6b,0xffc93c,0x4ecdc4,0x6c5ce7,0xff8fd0,0x5dd39e,0x4d96ff,0xff9f45];
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
 const R=new THREE.WebGLRenderer({antialias:true});
 R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.prepend(R.domElement);
 const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.02,50);
 const world=new THREE.Group();scene.add(world);
-const orbit=new OrbitControls(cam,R.domElement);
-orbit.mouseButtons={RIGHT:THREE.MOUSE.ROTATE};orbit.touches={TWO:THREE.TOUCH.DOLLY_ROTATE};
-function resetCam(){cam.position.set(0,1.65,.45);orbit.target.set(0,1.05,-.55);orbit.update()}
-resetCam();
-addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+function resetCam(){cam.position.set(0,1.6,.45);cam.lookAt(0,.95,-.55)}
+function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?88:60;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)}
+resetCam();resize();addEventListener('resize',resize);
 
 /* Estudio */
 scene.add(new THREE.HemisphereLight(0xffffff,0xc9b6ff,2.2));
@@ -86,54 +80,62 @@ function generate(L){
   queue.push({shape:shown,cells:best.cells,color:COL[(i+L)%8]})}
  return {obstacles,queue}}
 
-/* Estado y tablero */
-let G,level=1,data,idx,occ,target,placed,active,cur,px,pz,msg='',timeLeft=0,over=false,started=false,winAt=0,grab=null;
-const board=new THREE.Group(),pieces=new THREE.Group();world.add(board,pieces);
-const cubeG=new THREE.BoxGeometry(S*.92,S*.92,S*.92);
-const local=(x,y,z)=>new V((x-(G[0]-1)/2)*S,.8+(y+.5)*S,-.55+(z-(G[1]-1)/2)*S);
-function group(cells,color,ghost){const g=new THREE.Group(),mid=[0,1,2].map(i=>(size(cells,i)-1)/2);
- for(const p of cells){const m=ghost?new THREE.LineSegments(new THREE.EdgesGeometry(cubeG),new THREE.LineBasicMaterial({color})):inked(cubeG,color);m.position.set((p[0]-mid[0])*S,(p[1]-mid[1])*S,(p[2]-mid[2])*S);g.add(m)}return g}
-const center=(c,x,y,z)=>local(x+(size(c,0)-1)/2,y+(size(c,1)-1)/2,z+(size(c,2)-1)/2);
-let ghost;
-function load(l){level=(l+20)%20+1;data=generate(level);board.clear();pieces.clear();grab=null;ghost=active=null;
- idx=0;over=false;winAt=0;occ=new Set(data.obstacles.map(p=>key(...p)));target=new Set(data.queue.flatMap(q=>q.cells.map(p=>key(...p))));placed=[];
- const base=inked(new THREE.BoxGeometry(G[0]*S+.03,.03,G[1]*S+.03),0x6c5ce7,1.02);base.position.set(0,.782,-.55);board.add(base);
- const tm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.22,depthWrite:false}),tl=new THREE.LineBasicMaterial({color:0xffffff}),tg=new THREE.BoxGeometry(S*.8,S*.8,S*.8);
- for(const k of target){const m=new THREE.Mesh(tg,tm);m.position.copy(local(...k.split(',').map(Number)));m.add(new THREE.LineSegments(new THREE.EdgesGeometry(tg),tl));board.add(m)}
- for(const p of data.obstacles){const m=inked(cubeG,0x8a84a8);m.position.copy(local(...p));board.add(m)}
- timeLeft=level>=8?45+data.queue.length*18:0;msg='Rellena la silueta blanca';spawn();draw()}
-function spawn(){if(active)pieces.remove(active);active=null;if(idx>=data.queue.length)return;cur=data.queue[idx].shape;px=Math.floor((G[0]-size(cur,0))/2);pz=Math.floor((G[1]-size(cur,2))/2);build()}
-function build(){if(active)pieces.remove(active);active=group(cur,data.queue[idx].color);pieces.add(active);place()}
-const clamp=THREE.MathUtils.clamp;
-function place(){px=clamp(px,0,G[0]-size(cur,0));pz=clamp(pz,0,G[1]-size(cur,2));
- if(!grab)active.position.copy(center(cur,px,G[2]+.4,pz));
- if(ghost)pieces.remove(ghost);ghost=null;const y=drop(cur,px,pz,occ);if(y===null)return;
- const ok=cur.every(p=>target.has(key(p[0]+px,p[1]+y,p[2]+pz)));ghost=group(cur,ok?0x087f5b:0xd6204e,true);ghost.position.copy(center(cur,px,y,pz));pieces.add(ghost)}
-function move(dx,dz){if(!active||over)return;started=true;const a=px,b=pz;px+=dx;pz+=dz;place();if(a!=px||b!=pz)sfx('move')}
-function turn(a){if(!active||over)return;started=true;cur=rotate(cur,a);build();sfx('rot')}
-function release(){grab=null;if(!active||over)return;started=true;const y=drop(cur,px,pz,occ);
- const cells=y===null?null:cur.map(p=>[p[0]+px,p[1]+y,p[2]+pz]);
- if(!cells||!cells.every(p=>target.has(key(...p)))){msg='Ahí se sale de la silueta';sfx('err');place();draw();return}
- cells.forEach(p=>occ.add(key(...p)));const g=active;g.position.copy(center(cur,px,y,pz));placed.push({g,cells});active=null;idx++;sfx('snap');
- if(ghost)pieces.remove(ghost);ghost=null;spawn();msg='¡Encaje perfecto!';
- if(idx>=data.queue.length){over=true;sfx('win');msg=level==20?'¡Completaste los 20 niveles!':'¡Nivel superado!';if(level<20)winAt=performance.now()+2800}draw()}
-function undo(){if(over||!placed.length)return;const l=placed.pop();pieces.remove(l.g);l.cells.forEach(p=>occ.delete(key(...p)));idx--;grab=null;spawn();msg='Pieza recuperada';sfx('rot');draw()}
+/* Plataforma y piezas */
+let G,level=1,data,occ,target,msg='',timeLeft=0,over=false,started=false,winAt=0,session=null,drag=null;
+const turn=new THREE.Group(),loose=new THREE.Group();turn.position.set(0,.8,-.55);world.add(turn,loose);
+const cubeG=new THREE.BoxGeometry(S*.92,S*.92,S*.92),edgeG=new THREE.EdgesGeometry(cubeG);
+const cellPos=(x,y,z)=>new V((x-(G[0]-1)/2)*S,(y+.5)*S,(z-(G[1]-1)/2)*S);
+function group(cells,color){const g=new THREE.Group(),mid=[0,1,2].map(i=>(size(cells,i)-1)/2);
+ for(const p of cells){const m=inked(cubeG,color);m.position.set(...p.map((v,i)=>(v-mid[i])*S));g.add(m)}return g}
+const ROT=[];for(let i=0;i<64;i++){const q=new THREE.Quaternion().setFromEuler(new THREE.Euler((i&3)*Math.PI/2,(i>>2&3)*Math.PI/2,(i>>4)*Math.PI/2));if(!ROT.some(r=>Math.abs(r.dot(q))>.99))ROT.push(q)}
+const all=()=>[...loose.children,...turn.children.filter(c=>c.userData.piece)];
 
-/* Paneles y botones */
+/* Encaje: se toma la orientación de 90° más cercana a la pose libre de la pieza y se busca la
+   posición válida más próxima (tolerando ±1 celda), sin guías visuales */
+function snap(g,dx=0,dy=0,dz=0){world.updateMatrixWorld(true);
+ const p=new V(),q=new THREE.Quaternion();turn.matrixWorld.clone().invert().multiply(g.matrixWorld).decompose(p,q,new V());
+ const best=ROT.reduce((a,b)=>Math.abs(b.dot(q))>Math.abs(a.dot(q))?b:a);
+ const f=g.children.map(c=>{const v=c.position.clone().applyQuaternion(best).add(p);return [v.x/S+(G[0]-1)/2+dx,v.y/S-.5+dy,v.z/S+(G[1]-1)/2+dz]});
+ const cells=f.map(v=>v.map((n,i)=>Math.round(f[0][i])+Math.round(n-f[0][i])));
+ const ok=cells.every(c=>target.has(key(...c))&&!occ.has(key(...c)));
+ return {ok,cells,q:best,pos:cellPos(...cells[0]).sub(g.children[0].position.clone().applyQuaternion(best))}}
+function fit(g){for(const dy of[0,1,-1,2])for(const dx of[0,1,-1])for(const dz of[0,1,-1]){const r=snap(g,dx,dy,dz);if(r.ok)return r}return snap(g)}
+function take(g){started=true;g.userData.cells?.forEach(c=>occ.delete(key(...c)));g.userData.cells=null;world.updateMatrixWorld(true);loose.attach(g);sfx('move');draw()}
+function put(g){const r=fit(g);if(!r.ok||over)return draw();
+ turn.add(g);g.position.copy(r.pos);g.quaternion.copy(r.q);g.userData.cells=r.cells;r.cells.forEach(c=>occ.add(key(...c)));sfx('snap');msg='¡Encaja!';
+ if(occ.size==target.size+data.obstacles.length){over=true;sfx('win');msg=level==20?'¡Completaste los 20 niveles!':'¡Nivel superado!';if(level<20)winAt=performance.now()+3000}draw()}
+
+function load(l){level=(l+20)%20+1;data=generate(level);turn.clear();loose.clear();turn.rotation.y=0;drag=null;
+ hands.forEach(h=>{h.held=null;h.spin=null});over=false;winAt=0;started=false;
+ occ=new Set(data.obstacles.map(p=>key(...p)));target=new Set(data.queue.flatMap(q=>q.cells.map(p=>key(...p))));
+ const rad=Math.hypot(G[0],G[1])*S/2+.04;
+ const disc=inked(new THREE.CylinderGeometry(rad,rad,.035,40),0x6c5ce7,1.02);disc.position.y=-.02;
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(rad,.014,10,48),lam(0xffc93c));ring.rotation.x=Math.PI/2;turn.add(disc,ring);turn.userData.r=rad;
+ const tm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.16,depthWrite:false}),tl=new THREE.LineBasicMaterial({color:0xffffff});
+ for(const k of target){const m=new THREE.Mesh(cubeG,tm);m.position.copy(cellPos(...k.split(',').map(Number)));m.add(new THREE.LineSegments(edgeG,tl));turn.add(m)}
+ for(const p of data.obstacles){const m=inked(cubeG,0x8a84a8);m.position.copy(cellPos(...p));turn.add(m)}
+ data.queue.forEach((q,i)=>{const g=group(q.shape,q.color),k=i>>1;g.userData.piece=true;
+  g.position.set((i%2?1:-1)*(.38+(k%2)*.17),.86+(k>>1)*.16,-.45-(k%2)*.07);loose.add(g)});
+ timeLeft=level>=8?60+data.queue.length*25:0;msg='Llena la silueta blanca';draw()}
+
+/* Paneles: solo Siguiente, Menú y Reiniciar */
 function panel(w,h,pw,ph){const c=document.createElement('canvas');c.width=pw;c.height=ph;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
- const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));return {c,t,m,x:c.getContext('2d')}}
-function paint(p,bg,lines){const {x,c,t}=p;x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);x.strokeStyle='#241b4b';x.lineWidth=14;x.strokeRect(0,0,c.width,c.height);
- x.fillStyle='#241b4b';x.textAlign='center';x.textBaseline='middle';lines.forEach(([s,y,f])=>{x.font=`bold ${f}px Trebuchet MS,sans-serif`;x.fillText(s,c.width/2,y,c.width-30)});t.needsUpdate=true}
-const menu=new THREE.Group();menu.position.set(-.44,1.15,-.45);menu.rotation.y=.6;world.add(menu);
-const info=panel(.36,.2,540,300);info.m.position.y=.15;menu.add(info.m);info.c.id='info';document.body.append(info.c);
-function draw(){paint(info,'#fff7e6',[['Nivel '+level+' de 20',50,48],['Piezas '+idx+' / '+data.queue.length,115,34],[timeLeft?'Tiempo '+Math.ceil(timeLeft)+' s':'Sin límite de tiempo',165,34],[msg,235,32]])}
-let mainHand='right',session=null;
-const ACT=[['Anterior',()=>load(level-2)],['Siguiente',()=>load(level)],['Reiniciar',()=>load(level-1)],['Deshacer',undo],['Girar Y',()=>turn('y')],['Girar X',()=>turn('x')],['Girar Z',()=>turn('z')],['Soltar',release],
- ['Música',()=>{musicOn=!musicOn;audio();musicBus.gain.value=+musicOn}],['Cambiar mano',()=>{mainHand=mainHand=='right'?'left':'right';grab=null;msg='Mano principal: '+(mainHand=='right'?'derecha':'izquierda');draw()}],['Salir de VR',()=>session?.end()]];
-const buttons=ACT.map(([n,fn],i)=>{const p=panel(.11,.055,220,110);paint(p,'#'+COL[[6,5,1,7,2,4,0,5,2,4,0][i]].toString(16).padStart(6,'0'),[[n,55,34]]);
- p.m.position.set((i%3-1)*.12,.01-Math.floor(i/3)*.065,0);menu.add(p.m);
- if(n!='Salir de VR'){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{audio();fn();b.blur()};document.getElementById('hud').append(b)}
- return {m:p.m,fn}});
+ return {c,t,x:c.getContext('2d'),m:new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}))}}
+function paint(p,bg,lines){const {x,c,t}=p;x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);x.strokeStyle='#241b4b';x.lineWidth=12;x.strokeRect(0,0,c.width,c.height);
+ x.fillStyle='#241b4b';x.textAlign='center';x.textBaseline='middle';for(const [s,y,f] of lines){x.font=`bold ${f}px Trebuchet MS,sans-serif`;x.fillText(s,c.width/2,y,c.width-24)}t.needsUpdate=true}
+const info=panel(.5,.2,600,240);info.m.position.set(0,1.42,-.95);world.add(info.m);
+function draw(){const n=all().filter(g=>g.userData.cells).length;
+ paint(info,'#fff7e6',[['Nivel '+level+' de 20',50,46],['Piezas '+n+' / '+data.queue.length+(timeLeft?'   Tiempo '+Math.ceil(timeLeft)+' s':''),120,34],[msg,190,32]])}
+const buttons=[],menu=new THREE.Group(),bar=new THREE.Group();menu.position.set(0,1.15,-.32);menu.visible=false;bar.position.set(0,.69,-.19);bar.rotation.x=-.7;world.add(menu,bar);
+function button(parent,label,x,y,w,color,fn){const p=panel(w,.055,Math.round(w*2000),110);paint(p,color,[[label,55,34]]);p.m.position.set(x,y,0);parent.add(p.m);buttons.push({m:p.m,w,fn})}
+const toggle=()=>{menu.visible=!menu.visible};
+const MAIN=[['Siguiente nivel',()=>load(level),'#5dd39e'],['Menú',toggle,'#ffc93c'],['Reiniciar',()=>load(level-1),'#ff8fd0']];
+MAIN.forEach(([n,fn,c],i)=>{button(bar,n,(i-1)*.14,0,.13,c,()=>{if(i!=1)menu.visible=false;fn()});
+ const b=document.createElement('button');b.textContent=n;b.onclick=()=>{audio();fn();b.blur()};document.getElementById('hud').append(b)});
+for(let i=0;i<20;i++)button(menu,''+(i+1),(i%5-2)*.085,.1-Math.floor(i/5)*.065,.075,'#fff7e6',()=>{menu.visible=false;load(i)});
+button(menu,'Música',-.09,-.17,.16,'#4ecdc4',()=>{musicOn=!musicOn;musicBus.gain.value=+musicOn});
+button(menu,'Salir de VR',.09,-.17,.16,'#ff9f45',()=>session?.end());
+const shown=b=>b.m.parent.visible;
 
 /* Manos: 25 articulaciones con suavizado EMA e histéresis */
 const TIPS=['thumb','index-finger','middle-finger','ring-finger','pinky-finger'];
@@ -147,42 +149,43 @@ const hands=[0,1].map(i=>{const src=R.xr.getHand(i);scene.add(src);const vis=new
  for(const n of NAMES){const m=inked(ball,c,1.18,false);m.scale.setScalar(n=='wrist'?.018:n.endsWith('tip')?.0075:.009);vis.add(m);h.j[n]=m}
  for(const ch of CHAINS)for(let k=1;k<ch.length;k++){const m=inked(stick,c,1.2,false);vis.add(m);h.bones.push([m,h.j[ch[k-1]],h.j[ch[k]]])}
  return h});
+function nearest(pos){let best=null,d=.065;for(const g of all())for(const c of g.children){const n=c.getWorldPosition(new V()).distanceTo(pos);if(n<d){d=n;best=g}}return best}
+const angle=p=>{const l=world.worldToLocal(p.clone());return Math.atan2(l.x-turn.position.x,l.z-turn.position.z)};
+function letGo(h){if(h.held){put(h.held);h.held=null}h.spin=null}
 function updateHand(h,dt,now){
- const ok=h.src.visible&&NAMES.every(n=>h.src.joints[n]?.visible);
- if(!ok){if(grab===h){grab=null;if(active)place()}h.vis.visible=h.pinch=false;h.prevZ.clear();return}
+ if(!(h.src.visible&&NAMES.every(n=>h.src.joints[n]?.visible))){letGo(h);h.vis.visible=h.pinch=false;h.prevZ.clear();return}
  const a=h.vis.visible?1-Math.exp(-dt*28):1;h.vis.visible=true;
  for(const n of NAMES){h.j[n].position.lerp(h.src.joints[n].position,a);h.j[n].quaternion.slerp(h.src.joints[n].quaternion,a)}
  for(const [m,p,q] of h.bones){const d=q.position.clone().sub(p.position),len=d.length();m.position.copy(p.position).addScaledVector(d,.5);m.scale.set(.0065,len,.0065);m.quaternion.setFromUnitVectors(UP,d.normalize())}
- const th=h.j['thumb-tip'].position,ix=h.j['index-finger-tip'].position,d=th.distanceTo(ix);
+ const th=h.j['thumb-tip'].position,ix=h.j['index-finger-tip'].position,d=th.distanceTo(ix),wq=h.j.wrist.quaternion;
  h.pos.copy(th).add(ix).multiplyScalar(.5);const was=h.pinch;h.pinch=was?d<.036:d<.022;
- const loc=world.worldToLocal(h.pos.clone());
- if(h.side===mainHand){
-  if(h.pinch&&!was&&active&&!over&&loc.distanceTo(active.position)<.18){grab=h;h.off=active.position.clone().sub(loc);started=true;sfx('move')}
-  if(grab===h){if(!h.pinch)release();else{active.position.copy(loc).add(h.off);
-    const x=Math.round(active.position.x/S+(G[0]-size(cur,0))/2),z=Math.round((active.position.z+.55)/S+(G[1]-size(cur,2))/2);
-    const nx=clamp(x,0,G[0]-size(cur,0)),nz=clamp(z,0,G[1]-size(cur,2));if(nx!=px||nz!=pz){px=nx;pz=nz;place();sfx('move')}}}
- }else{
-  if(h.pinch&&!was)h.start=h.pos.clone();
-  if(!h.pinch&&was&&h.start&&now-(h.last||0)>350){const m=h.pos.clone().sub(h.start);h.last=now;
-   turn(Math.abs(m.y)>.05&&Math.abs(m.y)>Math.abs(m.x)?'x':Math.abs(m.x)>.05?'z':'y')}
- }
- /* Toque con la punta del índice */
- for(const b of buttons){const p=b.m.worldToLocal(ix.clone()),pz0=h.prevZ.get(b);h.prevZ.set(b,p.z);
-  if(!h.pinch&&pz0>.008&&p.z<=.008&&p.z>-.04&&Math.abs(p.x)<.055&&Math.abs(p.y)<.028&&now-(h.poke||0)>500){h.poke=now;audio();sfx('move');b.fn();break}}
+ if(h.pinch&&!was&&!menu.visible){const g=nearest(h.pos);
+  /* Al agarrar se guarda la pose relativa a la muñeca: la pieza copia cualquier giro de la mano en los 3 ejes */
+  if(g&&!hands.some(o=>o.held===g)){take(g);h.held=g;const inv=wq.clone().invert();h.dq=inv.clone().multiply(g.quaternion);h.off=g.getWorldPosition(new V()).sub(h.pos).applyQuaternion(inv)}
+  else if(!g){const l=world.worldToLocal(h.pos.clone()),r=Math.hypot(l.x,l.z-turn.position.z);if(r<turn.userData.r+.08&&Math.abs(l.y-.79)<.12)h.spin=angle(h.pos)-turn.rotation.y}}
+ if(!h.pinch&&was)letGo(h);
+ if(h.held){h.held.quaternion.copy(wq).multiply(h.dq);h.held.position.copy(loose.worldToLocal(h.off.clone().applyQuaternion(wq).add(h.pos)))}
+ else if(h.spin!==null&&h.spin!==undefined)turn.rotation.y=angle(h.pos)-h.spin;
+ for(const b of buttons){const p=b.m.worldToLocal(ix.clone()),z0=h.prevZ.get(b);h.prevZ.set(b,p.z);
+  if(shown(b)&&!h.pinch&&z0>.008&&p.z<=.008&&p.z>-.04&&Math.abs(p.x)<b.w/2&&Math.abs(p.y)<.028&&now-(h.poke||0)>500){h.poke=now;audio();sfx('move');b.fn();break}}
 }
 
-/* Escritorio y táctil */
-const ray=new THREE.Raycaster(),plane=new THREE.Plane(),ptr=new THREE.Vector2();let down=null;
-const el=R.domElement;
-function aim(e){if(!active||over||session)return;ptr.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);ray.setFromCamera(ptr,cam);
- plane.set(UP,-(.8+G[2]*S));const p=ray.ray.intersectPlane(plane,new V());if(!p)return;
- move(Math.round(p.x/S+(G[0]-size(cur,0))/2)-px,Math.round((p.z+.55)/S+(G[1]-size(cur,2))/2)-pz)}
-el.addEventListener('pointerdown',e=>{audio();if(e.button==0){down=[e.clientX,e.clientY];aim(e)}});
-el.addEventListener('pointermove',e=>{if(e.isPrimary&&(e.pointerType=='mouse'?!e.buttons||down:down))aim(e)});
-el.addEventListener('pointerup',e=>{if(down&&e.button==0&&e.pointerType=='mouse'&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6)release();down=null});
-addEventListener('keydown',e=>{audio();const k=e.key.toLowerCase();
- const f={arrowleft:()=>move(-1,0),a:()=>move(-1,0),arrowright:()=>move(1,0),d:()=>move(1,0),arrowup:()=>move(0,-1),w:()=>move(0,-1),arrowdown:()=>move(0,1),s:()=>move(0,1),
-  q:()=>turn('y'),e:()=>turn('y'),r:()=>turn('x'),f:()=>turn('z'),u:undo,' ':release}[k];if(f){e.preventDefault();f()}});
+/* Ratón y táctil: arrastrar pieza, o el fondo para girar la plataforma */
+const ray=new THREE.Raycaster(),el=R.domElement;
+function cast(e){ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam)}
+el.addEventListener('pointerdown',e=>{if(!e.isPrimary||session)return;audio();world.updateMatrixWorld(true);cast(e);
+ const b=ray.intersectObjects(buttons.filter(shown).map(b=>b.m))[0];if(b)return buttons.find(x=>x.m===b.object).fn();if(menu.visible)return;
+ let o=ray.intersectObjects(all(),true)[0]?.object;while(o&&!o.userData.piece)o=o.parent;
+ drag={g:o,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY};el.setPointerCapture(e.pointerId);if(o)take(o)});
+el.addEventListener('pointermove',e=>{if(!drag||!e.isPrimary)return;
+ if(!drag.g)turn.rotation.y+=(e.clientX-drag.x)*.008;
+ else if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6){cast(e);const g=drag.g,h=new THREE.Box3().setFromObject(g),y=turn.position.y+(h.max.y-h.min.y)/2;
+  const p=ray.ray.intersectPlane(new THREE.Plane(UP,-y),new V());if(p)g.position.copy(loose.worldToLocal(p))}
+ drag.x=e.clientX});
+function end(e){if(!drag)return;const {g,sx,sy}=drag;drag=null;if(!g)return;
+ if(Math.hypot(e.clientX-sx,e.clientY-sy)<=6){g.rotateOnWorldAxis(UP,Math.PI/2);sfx('rot');draw()}else put(g)}
+el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+addEventListener('keydown',e=>{const a={q:[0,1,0],e:[0,-1,0],r:[1,0,0],f:[0,0,1]}[e.key.toLowerCase()];if(a&&drag?.g){drag.g.rotateOnWorldAxis(new V(...a),Math.PI/2);sfx('rot')}});
 
 /* Sesión VR */
 const vr=document.getElementById('vr');let calibrate=false;
@@ -191,8 +194,8 @@ if(!navigator.xr)no('VR no disponible');else navigator.xr.isSessionSupported('im
 vr.onclick=async()=>{audio();try{
  session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});
  R.xr.setReferenceSpaceType('local-floor');
- session.addEventListener('end',()=>{session=null;grab=null;world.position.y=0;resetCam();place&&active&&place()});
- await R.xr.setSession(session);calibrate=true;started=true}catch(e){session?.end();msg='No se pudo iniciar VR';draw()}};
+ session.addEventListener('end',()=>{session=null;hands.forEach(letGo);world.position.y=0;resetCam();resize()});
+ drag=null;await R.xr.setSession(session);calibrate=true}catch(e){session?.end();msg='No se pudo iniciar VR';draw()}};
 
 let last=performance.now(),shownT=0;
 load(0);
@@ -200,9 +203,11 @@ R.setAnimationLoop(now=>{const dt=Math.min((now-last)/1000,.05);last=now;
  floats.forEach((m,i)=>{m.rotation.x+=dt*.2;m.rotation.y+=dt*.3;m.position.y=m.userData.y+Math.sin(now/1500+i)*.1});
  if(session){const y=R.xr.getCamera().position.y;if(calibrate&&y>.5){world.position.y=clamp(y-1.55,-.6,.4);calibrate=false}
   world.updateMatrixWorld();hands.forEach(h=>updateHand(h,dt,now))}
- else{orbit.update();hands.forEach(h=>h.vis.visible=false)}
+ else{hands.forEach(h=>h.vis.visible=false)}
  if(timeLeft&&started&&!over){timeLeft-=dt;if(timeLeft<=0){sfx('err');load(level-1);msg='Se acabó el tiempo. Inténtalo otra vez';draw()}
   else if(Math.ceil(timeLeft)!=shownT){shownT=Math.ceil(timeLeft);draw()}}
  if(winAt&&now>winAt)load(level);
  R.render(scene,cam)});
 </script></body></html>
+
+
