@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -162,7 +162,7 @@
         </button>
         <button id="btn-xr-ar" class="flat-btn bg-[#06D6A0] hover:bg-[#05C290] px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5">
           <span>🥽</span>
-          <span id="xr-btn-label">Enter XR</span>
+          <span id="xr-btn-label">Entrar en VR</span>
         </button>
       </div>
     </div>
@@ -195,45 +195,14 @@
 
         <div class="flex flex-col sm:flex-row gap-2.5">
           <button id="btn-start-play" class="flat-btn flex-1 bg-[#4D96FF] text-white hover:bg-[#3B82F6] py-3 text-base">
-            Play Level 1 →
-          </button>
-          <button id="btn-menu-levels" class="flat-btn bg-[#FFD166] hover:bg-[#FFC43D] py-3 px-5 text-base">
-            20 Levels
-          </button>
-        </div>
-        <div id="xr-status-note" class="text-[11px] font-semibold text-slate-500 mt-3">
-          Checking WebXR headset support...
-        </div>
+          Jugar Nivel 1 →
+        </button>
+        <button id="btn-menu-levels" class="flat-btn bg-[#FFD166] hover:bg-[#FFC43D] py-3 px-5 text-base">
+          20 Niveles
+        </button>
       </div>
-
-      <!-- Level Select Panel -->
-      <div id="panel-levels" class="flat-card max-w-2xl w-full p-5 sm:p-6 hidden">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-[#1D2238]">Select Puzzle Level</h2>
-            <p class="text-xs font-semibold text-slate-500">20 handcrafted & scaling 3D spatial challenges</p>
-          </div>
-          <button id="btn-close-levels" class="flat-btn bg-[#FFADAD] px-3 py-1.5 text-sm">✕</button>
-        </div>
-        <div id="levels-grid" class="grid grid-cols-4 sm:grid-cols-5 gap-2.5 max-h-[55vh] overflow-y-auto pr-1 level-scroll">
-          <!-- Populated by JS -->
-        </div>
-      </div>
-
-      <!-- Level Complete / Failed Panel -->
-      <div id="panel-result" class="flat-card max-w-sm w-full p-6 text-center hidden">
-        <div id="result-badge" class="inline-block flat-pill bg-[#06D6A0] text-[#1D2238] px-3.5 py-1 text-xs font-extrabold uppercase mb-2">
-          Puzzle Cleared!
-        </div>
-        <h2 id="result-title" class="text-2xl sm:text-3xl font-extrabold text-[#1D2238]">Awesome!</h2>
-        <div id="result-stars" class="text-3xl my-2 tracking-widest">⭐⭐⭐</div>
-        <p id="result-desc" class="text-xs font-semibold text-slate-600 mb-5">
-          All target silhouette cells filled with geometric perfection!
-        </p>
-        <div class="flex gap-2.5">
-          <button id="btn-result-retry" class="flat-btn flex-1 bg-[#FFFFFF] py-2.5 text-sm">↺ Replay</button>
-          <button id="btn-result-next" class="flat-btn flex-1 bg-[#4D96FF] text-white py-2.5 text-sm">Next Level →</button>
-        </div>
+      <div id="xr-status-note" class="text-[11px] font-semibold text-slate-500 mt-3">
+        Comprobando soporte WebXR VR...
       </div>
     </div>
 
@@ -263,8 +232,8 @@
         <button class="flat-btn bg-[#FFADAD] px-2.5 h-9 text-xs" data-act="rotX" title="Rotate X (Q)">↻ X</button>
         <button class="flat-btn bg-[#C084FC] text-white px-2.5 h-9 text-xs" data-act="rotZ" title="Rotate Z (R)">↻ Z</button>
         <div class="w-px h-6 bg-[#1D2238]/20 mx-0.5"></div>
-        <button class="flat-btn bg-[#06D6A0] px-3.5 h-9 text-xs sm:text-sm" data-act="drop" title="Drop & Lock (Space)">
-          DROP ⬇
+        <button class="flat-btn bg-[#06D6A0] px-3.5 h-9 text-xs sm:text-sm" data-act="drop" title="Soltar pieza (Espacio)">
+          SOLTAR ⬇
         </button>
       </div>
     </div>
@@ -291,194 +260,265 @@
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
     // =========================================================================
-    // 1. CORPORATE MEMPHIS PALETTE & DESIGN TOKENS
+    // 7. WEBXR INMERSIVO VR & MANOS VIRTUALES ARTICULADAS (25 ARTICULACIONES)
     // =========================================================================
-    const MEMPHIS_COLORS = {
-      coral: 0xFF6B6B,
-      mint: 0x06D6A0,
-      electricBlue: 0x4D96FF,
-      sunnyYellow: 0xFFD166,
-      lavender: 0xC084FC,
-      peach: 0xFFADAD,
-      teal: 0x2EC4B6,
-      ink: 0x1D2238,
-      bgCream: 0xFFF8F0,
-      bgSky: 0xE8F4FF,
-      targetGlow: 0x06D6A0,
-      obstacle: 0x334155
-    };
-
-    const PIECE_PALETTE = [
-      MEMPHIS_COLORS.coral,
-      MEMPHIS_COLORS.electricBlue,
-      MEMPHIS_COLORS.sunnyYellow,
-      MEMPHIS_COLORS.mint,
-      MEMPHIS_COLORS.lavender,
-      MEMPHIS_COLORS.peach
+    const HAND_BONE_PAIRS = [
+      ['wrist', 'thumb-metacarpal'], ['thumb-metacarpal', 'thumb-phalanx-proximal'],
+      ['thumb-phalanx-proximal', 'thumb-phalanx-distal'], ['thumb-phalanx-distal', 'thumb-tip'],
+      ['wrist', 'index-finger-metacarpal'], ['index-finger-metacarpal', 'index-finger-phalanx-proximal'],
+      ['index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate'],
+      ['index-finger-phalanx-intermediate', 'index-finger-phalanx-distal'], ['index-finger-phalanx-distal', 'index-finger-tip'],
+      ['wrist', 'middle-finger-metacarpal'], ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal'],
+      ['middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate'],
+      ['middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal'], ['middle-finger-phalanx-distal', 'middle-finger-tip'],
+      ['wrist', 'ring-finger-metacarpal'], ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal'],
+      ['ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate'],
+      ['ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal'], ['ring-finger-phalanx-distal', 'ring-finger-tip'],
+      ['wrist', 'pinky-finger-metacarpal'], ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal'],
+      ['pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate'],
+      ['pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal'], ['pinky-finger-phalanx-distal', 'pinky-finger-tip']
     ];
 
-    // =========================================================================
-    // 2. WEB AUDIO API — SYNTHESIZED LO-FI / SYNTH-POP MUSIC & SFX
-    // =========================================================================
-    class MemphisAudioEngine {
-      constructor() {
-        this.ctx = null;
-        this.enabled = true;
-        this.musicInterval = null;
-        this.step = 0;
-        this.masterGain = null;
+    const PINCH_START_THRESHOLD = 0.022; // 2.2cm
+    const PINCH_END_THRESHOLD = 0.036;   // 3.6cm (histéresis anti-rebote)
+    const SMOOTHING_ALPHA = 0.28;        // Filtro EMA para eliminar vibración
+    const ROTATE_COOLDOWN_MS = 450;
+
+    const handControllers = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
+    const handPointers = [];
+
+    function createVirtualHandVisual(accentColor) {
+      const group = new THREE.Group();
+      const jointMeshes = {};
+      const boneMeshes = [];
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xF4A261, roughness: 0.45 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.3 });
+      const boneMat = new THREE.MeshStandardMaterial({ color: 0xFFE5D9, roughness: 0.4 });
+      const tipGeo = new THREE.SphereGeometry(0.011, 12, 12);
+      const jointGeo = new THREE.SphereGeometry(0.0085, 10, 10);
+      const boneGeo = new THREE.CylinderGeometry(0.006, 0.006, 1, 8);
+
+      const allJointNames = new Set();
+      HAND_BONE_PAIRS.forEach(([a, b]) => { allJointNames.add(a); allJointNames.add(b); });
+
+      allJointNames.forEach(name => {
+        const isTip = name.endsWith('-tip');
+        const mesh = new THREE.Mesh(isTip ? tipGeo : jointGeo, isTip ? accentMat : skinMat);
+        mesh.visible = false;
+        group.add(mesh);
+        jointMeshes[name] = mesh;
+      });
+
+      HAND_BONE_PAIRS.forEach(([a, b]) => {
+        const mesh = new THREE.Mesh(boneGeo, boneMat);
+        mesh.visible = false;
+        group.add(mesh);
+        boneMeshes.push({ mesh, a, b });
+      });
+
+      scene.add(group);
+      return { group, jointMeshes, boneMeshes };
+    }
+
+    handControllers.forEach((hand, idx) => {
+      scene.add(hand);
+      const accent = idx === 0 ? MEMPHIS_COLORS.coral : MEMPHIS_COLORS.electricBlue;
+      const visual = createVirtualHandVisual(accent);
+
+      // Indicador luminoso de pellizco entre pulgar e índice
+      const pinchCursor = new THREE.Mesh(
+        new THREE.SphereGeometry(0.016, 16, 16),
+        new THREE.MeshStandardMaterial({
+          color: accent,
+          emissive: accent,
+          emissiveIntensity: 0.45,
+          transparent: true,
+          opacity: 0.85
+        })
+      );
+      pinchCursor.visible = false;
+      scene.add(pinchCursor);
+
+      handPointers.push({
+        hand,
+        visual,
+        cursor: pinchCursor,
+        pinching: false,
+        smoothMid: new THREE.Vector3(),
+        initializedSmooth: false,
+        anchorPos: new THREE.Vector3(),
+        lastRotateTime: 0
+      });
+    });
+
+    const _vA = new THREE.Vector3();
+    const _vB = new THREE.Vector3();
+    const _vMid = new THREE.Vector3();
+    const _upAxis = new THREE.Vector3(0, 1, 0);
+
+    function updateHandTracking() {
+      if (!renderer.xr.isPresenting) {
+        handPointers.forEach(hp => {
+          hp.cursor.visible = false;
+          hp.visual.group.visible = false;
+        });
+        return;
       }
 
-      init() {
-        if (this.ctx) {
-          if (this.ctx.state === 'suspended') this.ctx.resume();
+      const now = performance.now();
+
+      handPointers.forEach((hp, idx) => {
+        const hand = hp.hand;
+        if (!hand.joints) return;
+
+        hp.visual.group.visible = true;
+
+        // Actualizar articulaciones y huesos de la mano virtual 3D
+        Object.keys(hp.visual.jointMeshes).forEach(jName => {
+          const joint = hand.joints[jName];
+          const jMesh = hp.visual.jointMeshes[jName];
+          if (joint && joint.visible) {
+            jMesh.visible = true;
+            jMesh.position.copy(joint.position);
+          } else {
+            jMesh.visible = false;
+          }
+        });
+
+        hp.visual.boneMeshes.forEach(({ mesh, a, b }) => {
+          const ja = hand.joints[a];
+          const jb = hand.joints[b];
+          if (ja && jb && ja.visible && jb.visible) {
+            mesh.visible = true;
+            _vA.copy(ja.position);
+            _vB.copy(jb.position);
+            _vMid.addVectors(_vA, _vB).multiplyScalar(0.5);
+            const len = _vA.distanceTo(_vB);
+            mesh.position.copy(_vMid);
+            mesh.scale.set(1, Math.max(0.001, len), 1);
+            mesh.quaternion.setFromUnitVectors(_upAxis, _vB.sub(_vA).normalize());
+          } else {
+            mesh.visible = false;
+          }
+        });
+
+        const indexTip = hand.joints['index-finger-tip'];
+        const thumbTip = hand.joints['thumb-tip'];
+        if (!indexTip || !thumbTip || !indexTip.visible || !thumbTip.visible) {
+          hp.cursor.visible = false;
           return;
         }
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AudioCtx();
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = 0.25;
-        this.masterGain.connect(this.ctx.destination);
-        this.startMusicLoop();
-      }
 
-      toggle() {
-        this.enabled = !this.enabled;
-        if (this.masterGain) {
-          this.masterGain.gain.setTargetAtTime(this.enabled ? 0.25 : 0, this.ctx.currentTime, 0.05);
+        // Punto medio suavizado con EMA
+        _vMid.addVectors(indexTip.position, thumbTip.position).multiplyScalar(0.5);
+        if (!hp.initializedSmooth) {
+          hp.smoothMid.copy(_vMid);
+          hp.initializedSmooth = true;
+        } else {
+          hp.smoothMid.lerp(_vMid, SMOOTHING_ALPHA);
         }
-        return this.enabled;
-      }
 
-      startMusicLoop() {
-        if (this.musicInterval) return;
-        // Upbeat warm Corporate Memphis chord progression (Fmaj7 - Em7 - Dm7 - Cmaj7)
-        const chords = [
-          [174.61, 220.00, 261.63, 329.63], // Fmaj7
-          [164.81, 196.00, 246.94, 293.66], // Em7
-          [146.83, 174.61, 220.00, 261.63], // Dm7
-          [130.81, 164.81, 196.00, 246.94]  // Cmaj7
-        ];
-        const marimbaNotes = [523.25, 587.33, 659.25, 783.99, 659.25, 523.25, 440.00, 523.25];
+        hp.cursor.visible = true;
+        hp.cursor.position.copy(hp.smoothMid);
 
-        this.musicInterval = setInterval(() => {
-          if (!this.ctx || !this.enabled || this.ctx.state !== 'running') return;
-          const now = this.ctx.currentTime;
-          const bar = Math.floor(this.step / 8) % chords.length;
-          const beatInBar = this.step % 8;
-
-          // Soft warm pad chord on beat 0
-          if (beatInBar === 0) {
-            chords[bar].forEach(freq => {
-              const osc = this.ctx.createOscillator();
-              const gain = this.ctx.createGain();
-              osc.type = 'sine';
-              osc.frequency.value = freq;
-              gain.gain.setValueAtTime(0.001, now);
-              gain.gain.linearRampToValueAtTime(0.045, now + 0.08);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
-              osc.connect(gain);
-              gain.connect(this.masterGain);
-              osc.start(now);
-              osc.stop(now + 1.9);
-            });
+        // Interacción directa con el menú diegético 3D (toque con dedo índice)
+        for (const btn of xrButtons) {
+          btn.getWorldPosition(_vA);
+          const dBtn = indexTip.position.distanceTo(_vA);
+          if (dBtn < 0.13 && now - hp.lastRotateTime > ROTATE_COOLDOWN_MS) {
+            handleAction(btn.userData.action);
+            hp.lastRotateTime = now;
+            return;
           }
-
-          // Bouncy marimba pluck
-          if (beatInBar % 2 === 0 || Math.random() > 0.45) {
-            const note = marimbaNotes[(this.step + bar) % marimbaNotes.length];
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(note, now);
-            gain.gain.setValueAtTime(0.001, now);
-            gain.gain.linearRampToValueAtTime(0.06, now + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-            osc.connect(gain);
-            gain.connect(this.masterGain);
-            osc.start(now);
-            osc.stop(now + 0.25);
-          }
-
-          // Soft kick on beats 0 and 4
-          if (beatInBar === 0 || beatInBar === 4) {
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(125, now);
-            osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-            gain.gain.setValueAtTime(0.18, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-            osc.connect(gain);
-            gain.connect(this.masterGain);
-            osc.start(now);
-            osc.stop(now + 0.2);
-          }
-
-          // Crisp soft shaker/hi-hat on offbeats
-          if (beatInBar % 2 === 1) {
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
-            osc.type = 'square';
-            osc.frequency.value = 6000 + Math.random() * 1500;
-            gain.gain.setValueAtTime(0.012, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-            osc.connect(gain);
-            gain.connect(this.masterGain);
-            osc.start(now);
-            osc.stop(now + 0.045);
-          }
-
-          this.step++;
-        }, 260);
-      }
-
-      playSfx(type) {
-        if (!this.enabled) return;
-        this.init();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-
-        const tone = (freq, dur, wave = 'sine', vol = 0.15, slideTo = null) => {
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = wave;
-          osc.frequency.setValueAtTime(freq, now);
-          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-          gain.gain.setValueAtTime(vol, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-          osc.connect(gain);
-          gain.connect(this.masterGain);
-          osc.start(now);
-          osc.stop(now + dur + 0.02);
-        };
-
-        switch (type) {
-          case 'click':
-            tone(580, 0.06, 'triangle', 0.12, 760);
-            break;
-          case 'move':
-            tone(340, 0.05, 'sine', 0.08, 410);
-            break;
-          case 'rotate':
-            tone(440, 0.09, 'triangle', 0.13, 660);
-            break;
-          case 'drop':
-            tone(260, 0.12, 'triangle', 0.2, 110);
-            tone(520, 0.08, 'sine', 0.1, 640);
-            break;
-          case 'error':
-            tone(180, 0.18, 'sawtooth', 0.09, 120);
-            break;
-          case 'grab':
-            tone(490, 0.08, 'sine', 0.13, 720);
-            break;
-          case 'win':
-            [523.25, 659.25, 783.99, 1046.50].forEach((n, i) => {
-              setTimeout(() => tone(n, 0.28, 'triangle', 0.18), i * 95);
-            });
-            break;
         }
+
+        // Detección de pellizco con histéresis de alta precisión
+        const dist = indexTip.position.distanceTo(thumbTip.position);
+        const wasPinching = hp.pinching;
+        if (!wasPinching && dist < PINCH_START_THRESHOLD) {
+          hp.pinching = true;
+          hp.cursor.scale.setScalar(0.65);
+          hp.cursor.material.color.setHex(MEMPHIS_COLORS.mint);
+          hp.anchorPos.copy(hp.smoothMid);
+          audio.playSfx('grab');
+
+          // Mano secundaria (izquierda/0 o derecha/1 según orden): pellizco rápido rota
+          if (idx === 1 && now - hp.lastRotateTime > ROTATE_COOLDOWN_MS) {
+            rotateActivePiece('y');
+            hp.lastRotateTime = now;
+          }
+        } else if (wasPinching && dist > PINCH_END_THRESHOLD) {
+          hp.pinching = false;
+          hp.cursor.scale.setScalar(1.0);
+          hp.cursor.material.color.setHex(idx === 0 ? MEMPHIS_COLORS.coral : MEMPHIS_COLORS.electricBlue);
+          if (idx === 0 && activePiece) {
+            dropPiece();
+          }
+        } else if (hp.pinching && activePiece && idx === 0) {
+          // Arrastre preciso ajustado a celdas de la cuadrícula
+          const dx = hp.smoothMid.x - hp.anchorPos.x;
+          const dz = hp.smoothMid.z - hp.anchorPos.z;
+          const stepThreshold = BOARD_CELL_SIZE * 0.58;
+          if (Math.abs(dx) > stepThreshold) {
+            movePiece(dx > 0 ? 1 : -1, 0);
+            hp.anchorPos.x = hp.smoothMid.x;
+          }
+          if (Math.abs(dz) > stepThreshold) {
+            movePiece(0, dz > 0 ? 1 : -1);
+            hp.anchorPos.z = hp.smoothMid.z;
+          }
+        }
+      });
+    }
+
+    // Verificar soporte WebXR VR Inmersivo (sin Realidad Mixta)
+    let xrModeSupported = null;
+    const xrBtnLabel = document.getElementById('xr-btn-label');
+    const xrStatusNote = document.getElementById('xr-status-note');
+
+    async function checkXR() {
+      if (!('xr' in navigator)) {
+        xrStatusNote.textContent = 'WebXR no detectado — modo Escritorio/Móvil activo.';
+        return;
+      }
+      try {
+        const vrOk = await navigator.xr.isSessionSupported('immersive-vr');
+        if (vrOk) {
+          xrModeSupported = 'immersive-vr';
+          xrBtnLabel.textContent = 'Entrar en VR';
+          xrStatusNote.textContent = 'Meta Quest 3 VR Inmersivo + Seguimiento de Manos listo.';
+        } else {
+          xrStatusNote.textContent = 'Sin visor conectado — disfruta con ratón o teclado.';
+        }
+      } catch (e) {
+        xrStatusNote.textContent = 'Modo Escritorio/Móvil activo.';
+      }
+    }
+    checkXR();
+
+    async function enterXR() {
+      audio.init();
+      audio.playSfx('click');
+      if (!xrModeSupported) {
+        showToast('Conecta Meta Quest 3 para iniciar VR inmersivo.');
+        return;
+      }
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'hand-tracking', 'bounded-floor']
+        });
+        scene.background = new THREE.Color(MEMPHIS_COLORS.bgCream);
+        envDecorGroup.visible = true;
+        await renderer.xr.setSession(session);
+        isPlaying = true;
+        document.getElementById('modal-overlay').classList.add('hidden');
+        session.addEventListener('end', () => {
+          scene.background = new THREE.Color(MEMPHIS_COLORS.bgCream);
+          envDecorGroup.visible = true;
+        });
+      } catch (err) {
+        showToast('No se pudo iniciar la sesión VR.');
       }
     }
 
