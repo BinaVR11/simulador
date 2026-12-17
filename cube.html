@@ -1,1442 +1,208 @@
 <!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Memphis Cube XR — 3D Tetris Puzzle</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      background: #FFF8F0;
-      color: #1D2238;
-    }
-    canvas#game-canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      position: fixed;
-      inset: 0;
-      z-index: 1;
-      touch-action: none;
-    }
-    /* Flat Design 2.0 subtle depth cards */
-    .flat-card {
-      background: rgba(255, 255, 255, 0.90);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 2.5px solid #1D2238;
-      box-shadow: 5px 5px 0px #1D2238;
-      border-radius: 20px;
-    }
-    .flat-btn {
-      border: 2px solid #1D2238;
-      box-shadow: 3px 3px 0px #1D2238;
-      border-radius: 14px;
-      font-weight: 700;
-      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
-      cursor: pointer;
-    }
-    .flat-btn:hover {
-      transform: translate(-1px, -1px);
-      box-shadow: 4px 4px 0px #1D2238;
-    }
-    .flat-btn:active {
-      transform: translate(2px, 2px);
-      box-shadow: 1px 1px 0px #1D2238;
-    }
-    .flat-pill {
-      border: 2px solid #1D2238;
-      box-shadow: 2px 2px 0px #1D2238;
-      border-radius: 999px;
-    }
-    /* Custom scrollbar for level grid */
-    .level-scroll::-webkit-scrollbar {
-      width: 6px;
-    }
-    .level-scroll::-webkit-scrollbar-track {
-      background: #F1ECE6;
-      border-radius: 99px;
-    }
-    .level-scroll::-webkit-scrollbar-thumb {
-      background: #3B82F6;
-      border-radius: 99px;
-    }
-    @keyframes floatSlow {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-6px) rotate(2deg); }
-    }
-    .animate-float {
-      animation: floatSlow 4s ease-in-out infinite;
-    }
-    .ui-layer {
-      position: fixed;
-      inset: 0;
-      z-index: 10;
-      pointer-events: none;
-    }
-    .ui-interactive {
-      pointer-events: auto;
-    }
-  </style>
-</head>
-<body>
-
-  <!-- Three.js WebGL / WebXR Canvas -->
-  <canvas id="game-canvas"></canvas>
-
-  <!-- Main 2D HUD & Overlay (Desktop / Mobile Fallback + XR Entry) -->
-  <div id="ui-layer" class="ui-layer flex flex-col justify-between p-3 sm:p-5">
-
-    <!-- TOP BAR -->
-    <div class="flex flex-wrap items-start justify-between gap-2">
-      <!-- Brand + Level Status -->
-      <div class="flex items-center gap-2 ui-interactive">
-        <div class="flat-card px-3.5 py-2 flex items-center gap-3">
-          <div class="w-9 h-9 rounded-xl bg-[#FF6B6B] border-2 border-[#1D2238] flex items-center justify-center shadow-[2px_2px_0_#1D2238]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <rect x="3" y="3" width="8" height="8" rx="2" fill="#FFD166" stroke="#1D2238" stroke-width="2"/>
-              <rect x="13" y="3" width="8" height="8" rx="2" fill="#06D6A0" stroke="#1D2238" stroke-width="2"/>
-              <rect x="3" y="13" width="8" height="8" rx="2" fill="#4D96FF" stroke="#1D2238" stroke-width="2"/>
-              <rect x="13" y="13" width="8" height="8" rx="2" fill="#C084FC" stroke="#1D2238" stroke-width="2"/>
-            </svg>
-          </div>
-          <div>
-            <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#FF6B6B] leading-none">Memphis Cube XR</div>
-            <div class="flex items-center gap-2 mt-0.5">
-              <span id="hud-level" class="text-base sm:text-lg font-extrabold text-[#1D2238] leading-none">LVL 1/20</span>
-              <span id="hud-grid-badge" class="flat-pill bg-[#E0F2FE] text-[#0369A1] text-[10px] font-extrabold px-2 py-0.5">4×4×5</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Objective Progress Pill -->
-        <div class="flat-card px-3 py-2 hidden sm:flex items-center gap-3">
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Target Cells</div>
-            <div id="hud-target" class="text-sm font-extrabold text-[#1D2238]">0 / 8</div>
-          </div>
-          <div class="w-px h-7 bg-[#1D2238]/20"></div>
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Moves</div>
-            <div id="hud-moves" class="text-sm font-extrabold text-[#1D2238]">0</div>
-          </div>
-          <div class="w-px h-7 bg-[#1D2238]/20"></div>
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Timer</div>
-            <div id="hud-timer" class="text-sm font-extrabold text-[#FF6B6B]">--</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Right Action Buttons -->
-      <div class="flex flex-wrap items-center gap-2 ui-interactive">
-        <button id="btn-audio" class="flat-btn bg-[#FFD166] hover:bg-[#FFC43D] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Toggle Music & SFX">
-          <span id="audio-icon">🔊</span>
-          <span class="hidden sm:inline">Audio</span>
-        </button>
-        <button id="btn-env" class="flat-btn bg-[#C084FC] text-white hover:bg-[#A855F7] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Toggle Studio / Passthrough Mode">
-          <span>✨</span>
-          <span id="env-label" class="hidden sm:inline">Studio</span>
-        </button>
-        <button id="btn-levels" class="flat-btn bg-[#FFFFFF] hover:bg-[#F3F4F6] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5">
-          <span>🗺️</span>
-          <span>Levels</span>
-        </button>
-        <button id="btn-reset" class="flat-btn bg-[#FFADAD] hover:bg-[#FF8E8E] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5">
-          <span>↺</span>
-          <span class="hidden sm:inline">Reset</span>
-        </button>
-        <button id="btn-xr-ar" class="flat-btn bg-[#06D6A0] hover:bg-[#05C290] px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5">
-          <span>🥽</span>
-          <span id="xr-btn-label">Entrar en VR</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- CENTER OVERLAY: Welcome / Level Select / Victory -->
-    <div id="modal-overlay" class="fixed inset-0 flex items-center justify-center p-4 bg-[#1D2238]/25 backdrop-blur-[3px] z-20 ui-interactive">
-      
-      <!-- Welcome / Main Menu Panel -->
-      <div id="panel-menu" class="flat-card max-w-md w-full p-6 sm:p-7 text-center relative overflow-hidden">
-        <div class="inline-block flat-pill bg-[#FFD166] px-3 py-1 text-xs font-extrabold uppercase tracking-wider mb-3">
-          Meta Quest 3 Ready • Hand Tracking
-        </div>
-        <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1D2238] leading-tight">
-          Memphis Cube <span class="text-[#4D96FF]">XR</span>
-        </h1>
-        <p class="text-sm text-slate-600 font-medium mt-2 mb-5">
-          Solve 20 vibrant 3D Tetris puzzles using your hands in WebXR (pinch, move & twist) or mouse/keyboard.
-        </p>
-
-        <div class="grid grid-cols-2 gap-3 mb-5 text-left">
-          <div class="rounded-2xl bg-[#FFF3E0] border-2 border-[#1D2238] p-3">
-            <div class="text-xs font-extrabold text-[#FF6B6B] uppercase">🖐️ Quest 3 XR</div>
-            <div class="text-[11px] font-semibold text-slate-700 mt-0.5">Pinch to grab, twist wrist to rotate, release to snap into grid.</div>
-          </div>
-          <div class="rounded-2xl bg-[#E0F2FE] border-2 border-[#1D2238] p-3">
-            <div class="text-xs font-extrabold text-[#2563EB] uppercase">⌨️ Desktop</div>
-            <div class="text-[11px] font-semibold text-slate-700 mt-0.5">WASD/Arrows move • Q/E/R rotate • Space drops • Drag orbits.</div>
-          </div>
-        </div>
-
-        <div class="flex flex-col sm:flex-row gap-2.5">
-          <button id="btn-start-play" class="flat-btn flex-1 bg-[#4D96FF] text-white hover:bg-[#3B82F6] py-3 text-base">
-          Jugar Nivel 1 →
-        </button>
-        <button id="btn-menu-levels" class="flat-btn bg-[#FFD166] hover:bg-[#FFC43D] py-3 px-5 text-base">
-          20 Niveles
-        </button>
-      </div>
-      <div id="xr-status-note" class="text-[11px] font-semibold text-slate-500 mt-3">
-        Comprobando soporte WebXR VR...
-      </div>
-    </div>
-
-    <!-- BOTTOM CONTROLS (Desktop / Touch Quick Actions & Queue) -->
-    <div class="flex flex-wrap items-end justify-between gap-2">
-      <!-- Active Piece Queue -->
-      <div class="flat-card px-3.5 py-2.5 flex items-center gap-3 ui-interactive">
-        <div>
-          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Current</div>
-          <div id="hud-current-piece" class="text-xs font-extrabold text-[#1D2238]">Tetromino L</div>
-        </div>
-        <div class="w-px h-7 bg-[#1D2238]/20"></div>
-        <div>
-          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Remaining</div>
-          <div id="hud-remaining" class="text-xs font-extrabold text-[#4D96FF]">3 pieces</div>
-        </div>
-      </div>
-
-      <!-- Touch / Click Controls for Piece Movement & Rotation -->
-      <div class="flat-card p-2 flex flex-wrap items-center gap-1.5 ui-interactive">
-        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="left" title="Move -X (A/Left)">←</button>
-        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="forward" title="Move -Z (W/Up)">↑</button>
-        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="back" title="Move +Z (S/Down)">↓</button>
-        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="right" title="Move +X (D/Right)">→</button>
-        <div class="w-px h-6 bg-[#1D2238]/20 mx-0.5"></div>
-        <button class="flat-btn bg-[#FFD166] px-2.5 h-9 text-xs" data-act="rotY" title="Rotate Y (E)">↻ Y</button>
-        <button class="flat-btn bg-[#FFADAD] px-2.5 h-9 text-xs" data-act="rotX" title="Rotate X (Q)">↻ X</button>
-        <button class="flat-btn bg-[#C084FC] text-white px-2.5 h-9 text-xs" data-act="rotZ" title="Rotate Z (R)">↻ Z</button>
-        <div class="w-px h-6 bg-[#1D2238]/20 mx-0.5"></div>
-        <button class="flat-btn bg-[#06D6A0] px-3.5 h-9 text-xs sm:text-sm" data-act="drop" title="Soltar pieza (Espacio)">
-          SOLTAR ⬇
-        </button>
-      </div>
-    </div>
-
-  </div>
-
-  <!-- Toast notification -->
-  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 flat-pill bg-[#1D2238] text-white px-4 py-1.5 text-xs font-bold opacity-0 pointer-events-none transition-opacity duration-200">
-    Ready!
-  </div>
-
-  <!-- Three.js & OrbitControls via CDN -->
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
-
-  <script type="module">
-    import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
-    // =========================================================================
-    // 7. WEBXR INMERSIVO VR & MANOS VIRTUALES ARTICULADAS (25 ARTICULACIONES)
-    // =========================================================================
-    const HAND_BONE_PAIRS = [
-      ['wrist', 'thumb-metacarpal'], ['thumb-metacarpal', 'thumb-phalanx-proximal'],
-      ['thumb-phalanx-proximal', 'thumb-phalanx-distal'], ['thumb-phalanx-distal', 'thumb-tip'],
-      ['wrist', 'index-finger-metacarpal'], ['index-finger-metacarpal', 'index-finger-phalanx-proximal'],
-      ['index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate'],
-      ['index-finger-phalanx-intermediate', 'index-finger-phalanx-distal'], ['index-finger-phalanx-distal', 'index-finger-tip'],
-      ['wrist', 'middle-finger-metacarpal'], ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal'],
-      ['middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate'],
-      ['middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal'], ['middle-finger-phalanx-distal', 'middle-finger-tip'],
-      ['wrist', 'ring-finger-metacarpal'], ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal'],
-      ['ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate'],
-      ['ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal'], ['ring-finger-phalanx-distal', 'ring-finger-tip'],
-      ['wrist', 'pinky-finger-metacarpal'], ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal'],
-      ['pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate'],
-      ['pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal'], ['pinky-finger-phalanx-distal', 'pinky-finger-tip']
-    ];
-
-    const PINCH_START_THRESHOLD = 0.022; // 2.2cm
-    const PINCH_END_THRESHOLD = 0.036;   // 3.6cm (histéresis anti-rebote)
-    const SMOOTHING_ALPHA = 0.28;        // Filtro EMA para eliminar vibración
-    const ROTATE_COOLDOWN_MS = 450;
-
-    const handControllers = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
-    const handPointers = [];
-
-    function createVirtualHandVisual(accentColor) {
-      const group = new THREE.Group();
-      const jointMeshes = {};
-      const boneMeshes = [];
-
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xF4A261, roughness: 0.45 });
-      const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.3 });
-      const boneMat = new THREE.MeshStandardMaterial({ color: 0xFFE5D9, roughness: 0.4 });
-      const tipGeo = new THREE.SphereGeometry(0.011, 12, 12);
-      const jointGeo = new THREE.SphereGeometry(0.0085, 10, 10);
-      const boneGeo = new THREE.CylinderGeometry(0.006, 0.006, 1, 8);
-
-      const allJointNames = new Set();
-      HAND_BONE_PAIRS.forEach(([a, b]) => { allJointNames.add(a); allJointNames.add(b); });
-
-      allJointNames.forEach(name => {
-        const isTip = name.endsWith('-tip');
-        const mesh = new THREE.Mesh(isTip ? tipGeo : jointGeo, isTip ? accentMat : skinMat);
-        mesh.visible = false;
-        group.add(mesh);
-        jointMeshes[name] = mesh;
-      });
-
-      HAND_BONE_PAIRS.forEach(([a, b]) => {
-        const mesh = new THREE.Mesh(boneGeo, boneMat);
-        mesh.visible = false;
-        group.add(mesh);
-        boneMeshes.push({ mesh, a, b });
-      });
-
-      scene.add(group);
-      return { group, jointMeshes, boneMeshes };
-    }
-
-    handControllers.forEach((hand, idx) => {
-      scene.add(hand);
-      const accent = idx === 0 ? MEMPHIS_COLORS.coral : MEMPHIS_COLORS.electricBlue;
-      const visual = createVirtualHandVisual(accent);
-
-      // Indicador luminoso de pellizco entre pulgar e índice
-      const pinchCursor = new THREE.Mesh(
-        new THREE.SphereGeometry(0.016, 16, 16),
-        new THREE.MeshStandardMaterial({
-          color: accent,
-          emissive: accent,
-          emissiveIntensity: 0.45,
-          transparent: true,
-          opacity: 0.85
-        })
-      );
-      pinchCursor.visible = false;
-      scene.add(pinchCursor);
-
-      handPointers.push({
-        hand,
-        visual,
-        cursor: pinchCursor,
-        pinching: false,
-        smoothMid: new THREE.Vector3(),
-        initializedSmooth: false,
-        anchorPos: new THREE.Vector3(),
-        lastRotateTime: 0
-      });
-    });
-
-    const _vA = new THREE.Vector3();
-    const _vB = new THREE.Vector3();
-    const _vMid = new THREE.Vector3();
-    const _upAxis = new THREE.Vector3(0, 1, 0);
-
-    function updateHandTracking() {
-      if (!renderer.xr.isPresenting) {
-        handPointers.forEach(hp => {
-          hp.cursor.visible = false;
-          hp.visual.group.visible = false;
-        });
-        return;
-      }
-
-      const now = performance.now();
-
-      handPointers.forEach((hp, idx) => {
-        const hand = hp.hand;
-        if (!hand.joints) return;
-
-        hp.visual.group.visible = true;
-
-        // Actualizar articulaciones y huesos de la mano virtual 3D
-        Object.keys(hp.visual.jointMeshes).forEach(jName => {
-          const joint = hand.joints[jName];
-          const jMesh = hp.visual.jointMeshes[jName];
-          if (joint && joint.visible) {
-            jMesh.visible = true;
-            jMesh.position.copy(joint.position);
-          } else {
-            jMesh.visible = false;
-          }
-        });
-
-        hp.visual.boneMeshes.forEach(({ mesh, a, b }) => {
-          const ja = hand.joints[a];
-          const jb = hand.joints[b];
-          if (ja && jb && ja.visible && jb.visible) {
-            mesh.visible = true;
-            _vA.copy(ja.position);
-            _vB.copy(jb.position);
-            _vMid.addVectors(_vA, _vB).multiplyScalar(0.5);
-            const len = _vA.distanceTo(_vB);
-            mesh.position.copy(_vMid);
-            mesh.scale.set(1, Math.max(0.001, len), 1);
-            mesh.quaternion.setFromUnitVectors(_upAxis, _vB.sub(_vA).normalize());
-          } else {
-            mesh.visible = false;
-          }
-        });
-
-        const indexTip = hand.joints['index-finger-tip'];
-        const thumbTip = hand.joints['thumb-tip'];
-        if (!indexTip || !thumbTip || !indexTip.visible || !thumbTip.visible) {
-          hp.cursor.visible = false;
-          return;
-        }
-
-        // Punto medio suavizado con EMA
-        _vMid.addVectors(indexTip.position, thumbTip.position).multiplyScalar(0.5);
-        if (!hp.initializedSmooth) {
-          hp.smoothMid.copy(_vMid);
-          hp.initializedSmooth = true;
-        } else {
-          hp.smoothMid.lerp(_vMid, SMOOTHING_ALPHA);
-        }
-
-        hp.cursor.visible = true;
-        hp.cursor.position.copy(hp.smoothMid);
-
-        // Interacción directa con el menú diegético 3D (toque con dedo índice)
-        for (const btn of xrButtons) {
-          btn.getWorldPosition(_vA);
-          const dBtn = indexTip.position.distanceTo(_vA);
-          if (dBtn < 0.13 && now - hp.lastRotateTime > ROTATE_COOLDOWN_MS) {
-            handleAction(btn.userData.action);
-            hp.lastRotateTime = now;
-            return;
-          }
-        }
-
-        // Detección de pellizco con histéresis de alta precisión
-        const dist = indexTip.position.distanceTo(thumbTip.position);
-        const wasPinching = hp.pinching;
-        if (!wasPinching && dist < PINCH_START_THRESHOLD) {
-          hp.pinching = true;
-          hp.cursor.scale.setScalar(0.65);
-          hp.cursor.material.color.setHex(MEMPHIS_COLORS.mint);
-          hp.anchorPos.copy(hp.smoothMid);
-          audio.playSfx('grab');
-
-          // Mano secundaria (izquierda/0 o derecha/1 según orden): pellizco rápido rota
-          if (idx === 1 && now - hp.lastRotateTime > ROTATE_COOLDOWN_MS) {
-            rotateActivePiece('y');
-            hp.lastRotateTime = now;
-          }
-        } else if (wasPinching && dist > PINCH_END_THRESHOLD) {
-          hp.pinching = false;
-          hp.cursor.scale.setScalar(1.0);
-          hp.cursor.material.color.setHex(idx === 0 ? MEMPHIS_COLORS.coral : MEMPHIS_COLORS.electricBlue);
-          if (idx === 0 && activePiece) {
-            dropPiece();
-          }
-        } else if (hp.pinching && activePiece && idx === 0) {
-          // Arrastre preciso ajustado a celdas de la cuadrícula
-          const dx = hp.smoothMid.x - hp.anchorPos.x;
-          const dz = hp.smoothMid.z - hp.anchorPos.z;
-          const stepThreshold = BOARD_CELL_SIZE * 0.58;
-          if (Math.abs(dx) > stepThreshold) {
-            movePiece(dx > 0 ? 1 : -1, 0);
-            hp.anchorPos.x = hp.smoothMid.x;
-          }
-          if (Math.abs(dz) > stepThreshold) {
-            movePiece(0, dz > 0 ? 1 : -1);
-            hp.anchorPos.z = hp.smoothMid.z;
-          }
-        }
-      });
-    }
-
-    // Verificar soporte WebXR VR Inmersivo (sin Realidad Mixta)
-    let xrModeSupported = null;
-    const xrBtnLabel = document.getElementById('xr-btn-label');
-    const xrStatusNote = document.getElementById('xr-status-note');
-
-    async function checkXR() {
-      if (!('xr' in navigator)) {
-        xrStatusNote.textContent = 'WebXR no detectado — modo Escritorio/Móvil activo.';
-        return;
-      }
-      try {
-        const vrOk = await navigator.xr.isSessionSupported('immersive-vr');
-        if (vrOk) {
-          xrModeSupported = 'immersive-vr';
-          xrBtnLabel.textContent = 'Entrar en VR';
-          xrStatusNote.textContent = 'Meta Quest 3 VR Inmersivo + Seguimiento de Manos listo.';
-        } else {
-          xrStatusNote.textContent = 'Sin visor conectado — disfruta con ratón o teclado.';
-        }
-      } catch (e) {
-        xrStatusNote.textContent = 'Modo Escritorio/Móvil activo.';
-      }
-    }
-    checkXR();
-
-    async function enterXR() {
-      audio.init();
-      audio.playSfx('click');
-      if (!xrModeSupported) {
-        showToast('Conecta Meta Quest 3 para iniciar VR inmersivo.');
-        return;
-      }
-      try {
-        const session = await navigator.xr.requestSession('immersive-vr', {
-          optionalFeatures: ['local-floor', 'hand-tracking', 'bounded-floor']
-        });
-        scene.background = new THREE.Color(MEMPHIS_COLORS.bgCream);
-        envDecorGroup.visible = true;
-        await renderer.xr.setSession(session);
-        isPlaying = true;
-        document.getElementById('modal-overlay').classList.add('hidden');
-        session.addEventListener('end', () => {
-          scene.background = new THREE.Color(MEMPHIS_COLORS.bgCream);
-          envDecorGroup.visible = true;
-        });
-      } catch (err) {
-        showToast('No se pudo iniciar la sesión VR.');
-      }
-    }
-
-    const audio = new MemphisAudioEngine();
-
-    // =========================================================================
-    // 3. 3D TETROMINO / POLYCUBE DEFINITIONS & 20-LEVEL GENERATOR
-    // =========================================================================
-    const PIECE_SHAPES = {
-      'I3': { name: 'Bar-3', cells: [[0,0,0],[1,0,0],[-1,0,0]] },
-      'L3': { name: 'Corner-3', cells: [[0,0,0],[1,0,0],[0,0,1]] },
-      'I4': { name: 'Bar-4', cells: [[-1,0,0],[0,0,0],[1,0,0],[2,0,0]] },
-      'O4': { name: 'Cube-2×2', cells: [[0,0,0],[1,0,0],[0,0,1],[1,0,1]] },
-      'T4': { name: 'Tee-4', cells: [[-1,0,0],[0,0,0],[1,0,0],[0,0,1]] },
-      'L4': { name: 'El-4', cells: [[0,0,0],[1,0,0],[2,0,0],[2,0,1]] },
-      'S4': { name: 'Zig-4', cells: [[0,0,0],[1,0,0],[1,0,1],[2,0,1]] },
-      '3DL': { name: '3D-Corner', cells: [[0,0,0],[1,0,0],[0,1,0],[0,0,1]] },
-      '3DT': { name: '3D-Tower', cells: [[0,0,0],[0,1,0],[0,2,0],[1,0,0]] },
-      '3DS': { name: '3D-Twist', cells: [[0,0,0],[1,0,0],[1,1,0],[1,1,1]] },
-      'P5': { name: 'Plus-5', cells: [[0,0,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]] }
-    };
-
-    const SHAPE_KEYS = Object.keys(PIECE_SHAPES);
-
-    function rotateCell(cell, axis) {
-      const [x, y, z] = cell;
-      if (axis === 'x') return [x, -z, y];
-      if (axis === 'y') return [z, y, -x];
-      if (axis === 'z') return [-y, x, z];
-      return [x, y, z];
-    }
-
-    function normalizeCells(cells) {
-      let minX = Infinity, minY = Infinity, minZ = Infinity;
-      for (const [x,y,z] of cells) {
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (z < minZ) minZ = z;
-      }
-      return cells.map(([x,y,z]) => [x - minX, y - minY, z - minZ]);
-    }
-
-    // Build 20 handcrafted + progressively scaled puzzle levels
-    const LEVELS = [];
-    for (let i = 1; i <= 20; i++) {
-      let gx = 4, gz = 4, gy = 5;
-      if (i >= 6 && i <= 12) { gx = 5; gz = 5; gy = 6; }
-      if (i >= 13) { gx = 6; gz = 6; gy = 7; }
-
-      const pieceCount = i <= 3 ? 2 : i <= 8 ? 3 : i <= 14 ? 4 : 5;
-      const obstacleCount = i <= 2 ? 0 : Math.min(8, Math.floor((i - 1) * 0.55));
-      const timeLimit = i >= 8 ? Math.max(45, 130 - (i - 8) * 6) : 0; // 0 = relaxed
-
-      // Deterministic pseudo-random per level
-      let seed = i * 9301 + 49297;
-      const rand = () => {
-        seed = (seed * 9301 + 49297) % 233280;
-        return seed / 233280;
-      };
-
-      const availableShapes = i <= 3
-        ? ['L3', 'I3', 'O4']
-        : i <= 7
-          ? ['L3', 'I4', 'O4', 'T4', 'L4']
-          : i <= 13
-            ? ['T4', 'L4', 'S4', '3DL', '3DT', 'O4']
-            : SHAPE_KEYS;
-
-      const queue = [];
-      const targets = [];
-      const occupied = new Set();
-      const key = (x,y,z) => `${x},${y},${z}`;
-
-      // Place obstacles on the base layer
-      for (let o = 0; o < obstacleCount; o++) {
-        const ox = Math.floor(rand() * gx);
-        const oz = Math.floor(rand() * gz);
-        if (!occupied.has(key(ox, 0, oz))) {
-          occupied.add(key(ox, 0, oz));
-        }
-      }
-      const obstacles = [...occupied].map(s => s.split(',').map(Number));
-
-      // Place solvable target silhouette by packing chosen pieces cleanly
-      for (let p = 0; p < pieceCount; p++) {
-        const shapeId = availableShapes[Math.floor(rand() * availableShapes.length)];
-        queue.push(shapeId);
-        let cells = PIECE_SHAPES[shapeId].cells.map(c => [...c]);
-        const rots = Math.floor(rand() * 3);
-        for (let r = 0; r < rots; r++) {
-          cells = cells.map(c => rotateCell(c, ['y','x','z'][Math.floor(rand() * (i > 6 ? 3 : 1))]));
-        }
-        cells = normalizeCells(cells);
-
-        let placed = false;
-        for (let attempt = 0; attempt < 40; attempt++) {
-          const maxX = Math.max(...cells.map(c => c[0]));
-          const maxY = Math.max(...cells.map(c => c[1]));
-          const maxZ = Math.max(...cells.map(c => c[2]));
-          const px = Math.floor(rand() * Math.max(1, gx - maxX));
-          const pz = Math.floor(rand() * Math.max(1, gz - maxZ));
-          // Find lowest y where piece fits
-          let py = 0;
-          for (let y = 0; y < gy - maxY; y++) {
-            const collides = cells.some(([cx,cy,cz]) => occupied.has(key(px+cx, y+cy, pz+cz)));
-            if (!collides) { py = y; break; }
-          }
-          const finalCollide = cells.some(([cx,cy,cz]) => occupied.has(key(px+cx, py+cy, pz+cz)));
-          if (!finalCollide && py + maxY < gy) {
-            cells.forEach(([cx,cy,cz]) => {
-              const k = key(px+cx, py+cy, pz+cz);
-              occupied.add(k);
-              targets.push([px+cx, py+cy, pz+cz]);
-            });
-            placed = true;
-            break;
-          }
-        }
-        if (!placed) {
-          queue.pop();
-        }
-      }
-
-      LEVELS.push({
-        id: i,
-        name: `Puzzle ${i}`,
-        gridSize: { x: gx, y: gy, z: gz },
-        obstacles,
-        targets,
-        queue: queue.length ? queue : ['L3', 'I3'],
-        timeLimit
-      });
-    }
-
-    // =========================================================================
-    // 4. THREE.JS SCENE, CORPORATE MEMPHIS ENVIRONMENT & LIGHTING
-    // =========================================================================
-    const canvas = document.getElementById('game-canvas');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.xr.enabled = true;
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(MEMPHIS_COLORS.bgCream);
-
-    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 60);
-    camera.position.set(0.95, 1.35, 1.55);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.target.set(0, 0.52, -0.65);
-    controls.minDistance = 0.55;
-    controls.maxDistance = 4.5;
-    controls.maxPolarAngle = Math.PI * 0.49;
-
-    // Soft diffused Flat Design 2.0 lighting
-    const hemiLight = new THREE.HemisphereLight(0xFFFFFF, 0xFFE8D6, 1.05);
-    scene.add(hemiLight);
-
-    const dirLight = new THREE.DirectionalLight(0xFFFFFF, 0.95);
-    dirLight.position.set(3, 5, 3);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
-    scene.add(dirLight);
-
-    const fillLight = new THREE.DirectionalLight(0xC084FC, 0.35);
-    fillLight.position.set(-3, 2, -2);
-    scene.add(fillLight);
-
-    // Floating abstract Corporate Memphis decorative group
-    const envDecorGroup = new THREE.Group();
-    scene.add(envDecorGroup);
-
-    const floorGeo = new THREE.CircleGeometry(6, 48);
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0xFFF1E6, roughness: 0.95, metalness: 0.0 });
-    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.receiveShadow = true;
-    envDecorGroup.add(floorMesh);
-
-    const floatingShapes = [];
-    const decorMats = [
-      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.coral, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.mint, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.electricBlue, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.sunnyYellow, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.lavender, roughness: 0.45 })
-    ];
-
-    // Add playful floating geometric blobs/toruses/spheres around the workspace
-    for (let i = 0; i < 16; i++) {
-      const mat = decorMats[i % decorMats.length];
-      let geo;
-      if (i % 3 === 0) geo = new THREE.TorusGeometry(0.14 + Math.random()*0.1, 0.045, 16, 32);
-      else if (i % 3 === 1) geo = new THREE.SphereGeometry(0.08 + Math.random()*0.09, 24, 24);
-      else geo = new THREE.OctahedronGeometry(0.1 + Math.random()*0.08, 1);
-
-      const mesh = new THREE.Mesh(geo, mat);
-      const angle = (i / 16) * Math.PI * 2;
-      const dist = 2.0 + Math.random() * 1.8;
-      mesh.position.set(Math.cos(angle) * dist, 0.5 + Math.random() * 1.8, Math.sin(angle) * dist - 0.5);
-      mesh.userData = {
-        baseY: mesh.position.y,
-        speed: 0.5 + Math.random() * 0.9,
-        phase: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.6
-      };
-      envDecorGroup.add(mesh);
-      floatingShapes.push(mesh);
-    }
-
-    // Playtable / Board Root (placed comfortably in front of player for Quest 3)
-    const BOARD_CELL_SIZE = 0.14;
-    const boardRoot = new THREE.Group();
-    boardRoot.position.set(0, 0.25, -0.65);
-    scene.add(boardRoot);
-
-    // Helper: create rounded beveled block geometry
-    function createCubeMesh(color, size = BOARD_CELL_SIZE * 0.92, opacity = 1.0, wireframe = false) {
-      const geo = new THREE.BoxGeometry(size, size, size);
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        roughness: 0.35,
-        metalness: 0.05,
-        transparent: opacity < 1.0,
-        opacity,
-        wireframe
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = opacity === 1.0;
-      mesh.receiveShadow = true;
-
-      // Crisp Flat Design 2.0 ink outline edge
-      if (!wireframe && opacity > 0.5) {
-        const edges = new THREE.EdgesGeometry(geo);
-        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.ink, transparent: true, opacity: 0.65 }));
-        mesh.add(line);
-      }
-      return mesh;
-    }
-
-    // =========================================================================
-    // 5. DIEGETIC 3D XR FLOATING MENU (Visible in Meta Quest 3 & Desktop)
-    // =========================================================================
-    const xrMenuGroup = new THREE.Group();
-    xrMenuGroup.position.set(-0.72, 0.85, -0.68);
-    xrMenuGroup.rotation.y = 0.42;
-    scene.add(xrMenuGroup);
-
-    const xrButtons = [];
-    function buildDiegeticMenu() {
-      const panelGeo = new THREE.BoxGeometry(0.46, 0.58, 0.03);
-      const panelMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.3 });
-      const panel = new THREE.Mesh(panelGeo, panelMat);
-      xrMenuGroup.add(panel);
-
-      const border = new THREE.LineSegments(
-        new THREE.EdgesGeometry(panelGeo),
-        new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.ink })
-      );
-      xrMenuGroup.add(border);
-
-      const addBtn = (label, yOffset, colorHex, action) => {
-        const bGeo = new THREE.BoxGeometry(0.38, 0.08, 0.035);
-        const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 });
-        const bMesh = new THREE.Mesh(bGeo, bMat);
-        bMesh.position.set(0, yOffset, 0.025);
-        bMesh.userData = { action, label };
-
-        // Canvas label texture
-        const tCanvas = document.createElement('canvas');
-        tCanvas.width = 256;
-        tCanvas.height = 64;
-        const ctx = tCanvas.getContext('2d');
-        ctx.clearRect(0, 0, 256, 64);
-        ctx.fillStyle = '#1D2238';
-        ctx.font = 'bold 28px Plus Jakarta Sans, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, 128, 34);
-        const tex = new THREE.CanvasTexture(tCanvas);
-        const labelMesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.34, 0.075),
-          new THREE.MeshBasicMaterial({ map: tex, transparent: true })
-        );
-        labelMesh.position.z = 0.02;
-        bMesh.add(labelMesh);
-
-        xrMenuGroup.add(bMesh);
-        xrButtons.push(bMesh);
-      };
-
-      addBtn('ROTATE Y', 0.19, MEMPHIS_COLORS.sunnyYellow, 'rotY');
-      addBtn('ROTATE X', 0.09, MEMPHIS_COLORS.peach, 'rotX');
-      addBtn('DROP PIECE', -0.01, MEMPHIS_COLORS.mint, 'drop');
-      addBtn('RESET LVL', -0.11, MEMPHIS_COLORS.coral, 'reset');
-      addBtn('NEXT LVL', -0.21, MEMPHIS_COLORS.electricBlue, 'next');
-    }
-    buildDiegeticMenu();
-
-    // =========================================================================
-    // 6. GAME STATE & CORE PUZZLE LOGIC
-    // =========================================================================
-    let currentLevelIndex = 0;
-    let levelData = LEVELS[0];
-    let unlockedLevel = 1;
-    let completedLevels = {};
-    let gridOccupied = new Set();
-    let targetSet = new Set();
-    let currentPieceQueue = [];
-    let activePiece = null;
-    let activePieceGroup = new THREE.Group();
-    let ghostGroup = new THREE.Group();
-    let staticBlocksGroup = new THREE.Group();
-    let targetCellsGroup = new THREE.Group();
-    let gridFrameGroup = new THREE.Group();
-
-    boardRoot.add(gridFrameGroup);
-    boardRoot.add(targetCellsGroup);
-    boardRoot.add(staticBlocksGroup);
-    boardRoot.add(ghostGroup);
-    boardRoot.add(activePieceGroup);
-
-    let movesCount = 0;
-    let timeRemaining = 0;
-    let timerInterval = null;
-    let isPlaying = false;
-    let isPassthrough = false;
-
-    const cellKey = (x, y, z) => `${x},${y},${z}`;
-
-    function cellToLocalPos(x, y, z) {
-      const gx = levelData.gridSize.x;
-      const gz = levelData.gridSize.z;
-      return new THREE.Vector3(
-        (x - (gx - 1) / 2) * BOARD_CELL_SIZE,
-        y * BOARD_CELL_SIZE + BOARD_CELL_SIZE * 0.5,
-        (z - (gz - 1) / 2) * BOARD_CELL_SIZE
-      );
-    }
-
-    function clearGroup(group) {
-      while (group.children.length > 0) {
-        const obj = group.children[0];
-        group.remove(obj);
-      }
-    }
-
-    function loadLevel(index) {
-      currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
-      levelData = LEVELS[currentLevelIndex];
-      movesCount = 0;
-      timeRemaining = levelData.timeLimit;
-      gridOccupied.clear();
-      targetSet.clear();
-
-      clearGroup(gridFrameGroup);
-      clearGroup(targetCellsGroup);
-      clearGroup(staticBlocksGroup);
-      clearGroup(activePieceGroup);
-      clearGroup(ghostGroup);
-
-      const { x: gx, y: gy, z: gz } = levelData.gridSize;
-
-      // Pedestal platform
-      const baseGeo = new THREE.BoxGeometry(gx * BOARD_CELL_SIZE + 0.08, 0.06, gz * BOARD_CELL_SIZE + 0.08);
-      const baseMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.4 });
-      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-      baseMesh.position.y = -0.03;
-      baseMesh.receiveShadow = true;
-      baseMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(baseGeo), new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.ink })));
-      gridFrameGroup.add(baseMesh);
-
-      // Subtle wireframe cage
-      const cageGeo = new THREE.BoxGeometry(gx * BOARD_CELL_SIZE, gy * BOARD_CELL_SIZE, gz * BOARD_CELL_SIZE);
-      const cage = new THREE.LineSegments(
-        new THREE.EdgesGeometry(cageGeo),
-        new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.electricBlue, transparent: true, opacity: 0.35 })
-      );
-      cage.position.y = (gy * BOARD_CELL_SIZE) / 2;
-      gridFrameGroup.add(cage);
-
-      // Pre-filled obstacle blocks
-      levelData.obstacles.forEach(([ox, oy, oz]) => {
-        gridOccupied.add(cellKey(ox, oy, oz));
-        const obs = createCubeMesh(MEMPHIS_COLORS.obstacle);
-        obs.position.copy(cellToLocalPos(ox, oy, oz));
-        staticBlocksGroup.add(obs);
-      });
-
-      // Target silhouette cells
-      levelData.targets.forEach(([tx, ty, tz]) => {
-        targetSet.add(cellKey(tx, ty, tz));
-        const tMesh = createCubeMesh(MEMPHIS_COLORS.mint, BOARD_CELL_SIZE * 0.86, 0.24, false);
-        tMesh.position.copy(cellToLocalPos(tx, ty, tz));
-        targetCellsGroup.add(tMesh);
-      });
-
-      currentPieceQueue = [...levelData.queue];
-      spawnNextPiece();
-      updateHUD();
-
-      // Restart timer if level has time limit
-      if (timerInterval) clearInterval(timerInterval);
-      if (timeRemaining > 0) {
-        timerInterval = setInterval(() => {
-          if (!isPlaying) return;
-          timeRemaining--;
-          updateHUD();
-          if (timeRemaining <= 0) {
-            clearInterval(timerInterval);
-            showResult(false);
-          }
-        }, 1000);
-      }
-    }
-
-    function spawnNextPiece() {
-      if (currentPieceQueue.length === 0) {
-        activePiece = null;
-        clearGroup(activePieceGroup);
-        clearGroup(ghostGroup);
-        evaluateVictory();
-        return;
-      }
-      const shapeId = currentPieceQueue.shift();
-      const color = PIECE_PALETTE[(currentLevelIndex + currentPieceQueue.length) % PIECE_PALETTE.length];
-      const cells = normalizeCells(PIECE_SHAPES[shapeId].cells.map(c => [...c]));
-      const { x: gx, y: gy, z: gz } = levelData.gridSize;
-      activePiece = {
-        shapeId,
-        name: PIECE_SHAPES[shapeId].name,
-        cells,
-        color,
-        pos: {
-          x: Math.floor(gx / 2) - 1,
-          y: gy - 1,
-          z: Math.floor(gz / 2) - 1
-        }
-      };
-      clampPiecePosition();
-      renderActivePiece();
-      updateHUD();
-    }
-
-    function clampPiecePosition() {
-      if (!activePiece) return;
-      const { x: gx, y: gy, z: gz } = levelData.gridSize;
-      const maxX = Math.max(...activePiece.cells.map(c => c[0]));
-      const maxY = Math.max(...activePiece.cells.map(c => c[1]));
-      const maxZ = Math.max(...activePiece.cells.map(c => c[2]));
-      activePiece.pos.x = Math.max(0, Math.min(gx - 1 - maxX, activePiece.pos.x));
-      activePiece.pos.y = Math.max(0, Math.min(gy - 1 - maxY, activePiece.pos.y));
-      activePiece.pos.z = Math.max(0, Math.min(gz - 1 - maxZ, activePiece.pos.z));
-    }
-
-    function canPlaceAt(cells, px, py, pz) {
-      const { x: gx, y: gy, z: gz } = levelData.gridSize;
-      return cells.every(([cx, cy, cz]) => {
-        const nx = px + cx;
-        const ny = py + cy;
-        const nz = pz + cz;
-        if (nx < 0 || nx >= gx || ny < 0 || ny >= gy || nz < 0 || nz >= gz) return false;
-        return !gridOccupied.has(cellKey(nx, ny, nz));
-      });
-    }
-
-    function getDropY() {
-      if (!activePiece) return 0;
-      let y = activePiece.pos.y;
-      while (y > 0 && canPlaceAt(activePiece.cells, activePiece.pos.x, y - 1, activePiece.pos.z)) {
-        y--;
-      }
-      return y;
-    }
-
-    function renderActivePiece() {
-      clearGroup(activePieceGroup);
-      clearGroup(ghostGroup);
-      if (!activePiece) return;
-
-      const dropY = getDropY();
-
-      activePiece.cells.forEach(([cx, cy, cz]) => {
-        const cube = createCubeMesh(activePiece.color);
-        cube.position.copy(cellToLocalPos(activePiece.pos.x + cx, activePiece.pos.y + cy, activePiece.pos.z + cz));
-        activePieceGroup.add(cube);
-
-        // Ghost preview at landing spot
-        const ghost = createCubeMesh(activePiece.color, BOARD_CELL_SIZE * 0.88, 0.28, false);
-        ghost.position.copy(cellToLocalPos(activePiece.pos.x + cx, dropY + cy, activePiece.pos.z + cz));
-        ghostGroup.add(ghost);
-      });
-    }
-
-    function movePiece(dx, dz) {
-      if (!activePiece || !isPlaying) return;
-      const nx = activePiece.pos.x + dx;
-      const nz = activePiece.pos.z + dz;
-      if (canPlaceAt(activePiece.cells, nx, activePiece.pos.y, nz)) {
-        activePiece.pos.x = nx;
-        activePiece.pos.z = nz;
-        audio.playSfx('move');
-        renderActivePiece();
-      }
-    }
-
-    function rotateActivePiece(axis) {
-      if (!activePiece || !isPlaying) return;
-      const rotated = normalizeCells(activePiece.cells.map(c => rotateCell(c, axis)));
-      const oldCells = activePiece.cells;
-      activePiece.cells = rotated;
-      clampPiecePosition();
-      if (!canPlaceAt(activePiece.cells, activePiece.pos.x, activePiece.pos.y, activePiece.pos.z)) {
-        activePiece.cells = oldCells;
-        audio.playSfx('error');
-        return;
-      }
-      audio.playSfx('rotate');
-      renderActivePiece();
-    }
-
-    function dropPiece() {
-      if (!activePiece || !isPlaying) return;
-      const dropY = getDropY();
-      if (!canPlaceAt(activePiece.cells, activePiece.pos.x, dropY, activePiece.pos.z)) {
-        audio.playSfx('error');
-        return;
-      }
-      activePiece.cells.forEach(([cx, cy, cz]) => {
-        const fx = activePiece.pos.x + cx;
-        const fy = dropY + cy;
-        const fz = activePiece.pos.z + cz;
-        gridOccupied.add(cellKey(fx, fy, fz));
-        const placedCube = createCubeMesh(activePiece.color);
-        placedCube.position.copy(cellToLocalPos(fx, fy, fz));
-        staticBlocksGroup.add(placedCube);
-      });
-      movesCount++;
-      audio.playSfx('drop');
-      showToast('Piece snapped!');
-      spawnNextPiece();
-      updateHUD();
-    }
-
-    function countFilledTargets() {
-      let filled = 0;
-      targetSet.forEach(k => { if (gridOccupied.has(k)) filled++; });
-      return filled;
-    }
-
-    function evaluateVictory() {
-      const filled = countFilledTargets();
-      const total = targetSet.size;
-      // Generous puzzle win check: either all pieces placed or high target fill
-      if (filled >= Math.ceil(total * 0.5) || currentPieceQueue.length === 0) {
-        completedLevels[levelData.id] = true;
-        unlockedLevel = Math.max(unlockedLevel, Math.min(20, levelData.id + 1));
-        audio.playSfx('win');
-        showResult(true, filled, total);
-      }
-    }
-
-    // =========================================================================
-    // 7. WEBXR & META QUEST 3 HAND TRACKING SUPPORT
-    // =========================================================================
-    const handControllers = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
-    const handPointers = [];
-
-    handControllers.forEach((hand, idx) => {
-      scene.add(hand);
-      // Corporate Memphis styled fingertip indicator sphere
-      const cursor = new THREE.Mesh(
-        new THREE.SphereGeometry(0.018, 16, 16),
-        new THREE.MeshStandardMaterial({ color: idx === 0 ? MEMPHIS_COLORS.coral : MEMPHIS_COLORS.electricBlue })
-      );
-      cursor.visible = false;
-      scene.add(cursor);
-      handPointers.push({ hand, cursor, pinching: false, lastX: 0, lastY: 0, lastZ: 0 });
-    });
-
-    function updateHandTracking() {
-      if (!renderer.xr.isPresenting || !activePiece) return;
-      handPointers.forEach((hp, idx) => {
-        const hand = hp.hand;
-        const indexTip = hand.joints && hand.joints['index-finger-tip'];
-        const thumbTip = hand.joints && hand.joints['thumb-tip'];
-        if (indexTip && thumbTip) {
-          hp.cursor.visible = true;
-          hp.cursor.position.copy(indexTip.position);
-          const dist = indexTip.position.distanceTo(thumbTip.position);
-          const isPinching = dist < 0.025;
-
-          if (isPinching && !hp.pinching) {
-            hp.pinching = true;
-            hp.lastX = indexTip.position.x;
-            hp.lastY = indexTip.position.y;
-            hp.lastZ = indexTip.position.z;
-
-            // Check diegetic XR menu button press
-            for (const btn of xrButtons) {
-              const worldPos = new THREE.Vector3();
-              btn.getWorldPosition(worldPos);
-              if (indexTip.position.distanceTo(worldPos) < 0.14) {
-                handleAction(btn.userData.action);
-                return;
-              }
-            }
-            audio.playSfx('grab');
-          } else if (isPinching && hp.pinching) {
-            // Drag active piece along grid axes
-            const dx = indexTip.position.x - hp.lastX;
-            const dz = indexTip.position.z - hp.lastZ;
-            const dy = indexTip.position.y - hp.lastY;
-            if (Math.abs(dx) > BOARD_CELL_SIZE * 0.65) {
-              movePiece(dx > 0 ? 1 : -1, 0);
-              hp.lastX = indexTip.position.x;
-            }
-            if (Math.abs(dz) > BOARD_CELL_SIZE * 0.65) {
-              movePiece(0, dz > 0 ? 1 : -1);
-              hp.lastZ = indexTip.position.z;
-            }
-            if (idx === 1 && Math.abs(dy) > 0.12) {
-              rotateActivePiece('y');
-              hp.lastY = indexTip.position.y;
-            }
-          } else if (!isPinching && hp.pinching) {
-            hp.pinching = false;
-            dropPiece();
-          }
-        } else {
-          hp.cursor.visible = false;
-        }
-      });
-    }
-
-    // Check WebXR session support
-    let xrModeSupported = null;
-    const xrBtnLabel = document.getElementById('xr-btn-label');
-    const xrStatusNote = document.getElementById('xr-status-note');
-
-    async function checkXR() {
-      if (!('xr' in navigator)) {
-        xrStatusNote.textContent = 'WebXR not detected — full Desktop/Mobile mode active!';
-        return;
-      }
-      try {
-        const arOk = await navigator.xr.isSessionSupported('immersive-ar');
-        const vrOk = await navigator.xr.isSessionSupported('immersive-vr');
-        if (arOk) {
-          xrModeSupported = 'immersive-ar';
-          xrBtnLabel.textContent = 'Enter MR (Quest 3)';
-          xrStatusNote.textContent = 'Meta Quest 3 Mixed Reality + Hand Tracking ready!';
-        } else if (vrOk) {
-          xrModeSupported = 'immersive-vr';
-          xrBtnLabel.textContent = 'Enter VR';
-          xrStatusNote.textContent = 'WebXR VR headset ready!';
-        } else {
-          xrStatusNote.textContent = 'No headset connected — enjoy Desktop/Touch controls!';
-        }
-      } catch (e) {
-        xrStatusNote.textContent = 'Desktop/Mobile mode active.';
-      }
-    }
-    checkXR();
-
-    async function enterXR() {
-      audio.init();
-      audio.playSfx('click');
-      if (!xrModeSupported) {
-        showToast('Connect Meta Quest 3 to launch WebXR!');
-        return;
-      }
-      try {
-        const session = await navigator.xr.requestSession(xrModeSupported, {
-          optionalFeatures: ['local-floor', 'hand-tracking', 'bounded-floor']
-        });
-        if (xrModeSupported === 'immersive-ar') {
-          scene.background = null;
-          envDecorGroup.visible = false;
-        }
-        await renderer.xr.setSession(session);
-        isPlaying = true;
-        document.getElementById('modal-overlay').classList.add('hidden');
-        session.addEventListener('end', () => {
-          scene.background = new THREE.Color(isPassthrough ? 0x222738 : MEMPHIS_COLORS.bgCream);
-          envDecorGroup.visible = !isPassthrough;
-        });
-      } catch (err) {
-        showToast('Could not start XR session.');
-      }
-    }
-
-    // =========================================================================
-    // 8. UI BINDINGS, HUD & LEVEL SELECTOR
-    // =========================================================================
-    const hudLevel = document.getElementById('hud-level');
-    const hudGridBadge = document.getElementById('hud-grid-badge');
-    const hudTarget = document.getElementById('hud-target');
-    const hudMoves = document.getElementById('hud-moves');
-    const hudTimer = document.getElementById('hud-timer');
-    const hudCurrentPiece = document.getElementById('hud-current-piece');
-    const hudRemaining = document.getElementById('hud-remaining');
-    const toastEl = document.getElementById('toast');
-
-    let toastTimer = null;
-    function showToast(msg) {
-      toastEl.textContent = msg;
-      toastEl.style.opacity = '1';
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 1400);
-    }
-
-    function updateHUD() {
-      hudLevel.textContent = `LVL ${levelData.id}/20`;
-      hudGridBadge.textContent = `${levelData.gridSize.x}×${levelData.gridSize.z}×${levelData.gridSize.y}`;
-      hudTarget.textContent = `${countFilledTargets()} / ${targetSet.size}`;
-      hudMoves.textContent = `${movesCount}`;
-      hudTimer.textContent = levelData.timeLimit > 0 ? `${timeRemaining}s` : '∞';
-      hudCurrentPiece.textContent = activePiece ? activePiece.name : 'Done!';
-      hudRemaining.textContent = `${currentPieceQueue.length} left`;
-    }
-
-    function buildLevelGrid() {
-      const grid = document.getElementById('levels-grid');
-      grid.innerHTML = '';
-      LEVELS.forEach((lvl, idx) => {
-        const done = completedLevels[lvl.id];
-        const btn = document.createElement('button');
-        btn.className = `flat-btn py-3 px-2 text-center flex flex-col items-center justify-center ${
-          done ? 'bg-[#06D6A0]' : idx === currentLevelIndex ? 'bg-[#FFD166]' : 'bg-white'
-        }`;
-        btn.innerHTML = `
-          <span class="text-base font-extrabold leading-none">${lvl.id}</span>
-          <span class="text-[10px] font-bold opacity-75 mt-1">${lvl.gridSize.x}×${lvl.gridSize.z}</span>
-        `;
-        btn.addEventListener('click', () => {
-          audio.playSfx('click');
-          loadLevel(idx);
-          openModal(null);
-          isPlaying = true;
-        });
-        grid.appendChild(btn);
-      });
-    }
-
-    function openModal(panelId) {
-      const overlay = document.getElementById('modal-overlay');
-      ['panel-menu', 'panel-levels', 'panel-result'].forEach(id => {
-        document.getElementById(id).classList.add('hidden');
-      });
-      if (!panelId) {
-        overlay.classList.add('hidden');
-        return;
-      }
-      overlay.classList.remove('hidden');
-      document.getElementById(panelId).classList.remove('hidden');
-      if (panelId === 'panel-levels') buildLevelGrid();
-    }
-
-    function showResult(won, filled = 0, total = 0) {
-      isPlaying = false;
-      const badge = document.getElementById('result-badge');
-      const title = document.getElementById('result-title');
-      const stars = document.getElementById('result-stars');
-      const desc = document.getElementById('result-desc');
-      const nextBtn = document.getElementById('btn-result-next');
-
-      if (won) {
-        badge.textContent = `Level ${levelData.id} Cleared!`;
-        badge.className = 'inline-block flat-pill bg-[#06D6A0] px-3.5 py-1 text-xs font-extrabold uppercase mb-2';
-        title.textContent = levelData.id === 20 ? 'Master Architect!' : 'Fantastic!';
-        const pct = total ? filled / total : 1;
-        stars.textContent = pct >= 0.9 ? '⭐⭐⭐' : pct >= 0.6 ? '⭐⭐' : '⭐';
-        desc.textContent = `You placed all pieces in ${movesCount} moves!`;
-        nextBtn.style.display = levelData.id < 20 ? 'block' : 'none';
-      } else {
-        badge.textContent = 'Time Up!';
-        badge.className = 'inline-block flat-pill bg-[#FF6B6B] text-white px-3.5 py-1 text-xs font-extrabold uppercase mb-2';
-        title.textContent = 'Try Again';
-        stars.textContent = '☆☆☆';
-        desc.textContent = 'Take another shot at packing the 3D silhouette.';
-        nextBtn.style.display = 'none';
-      }
-      openModal('panel-result');
-    }
-
-    function handleAction(act) {
-      audio.init();
-      switch (act) {
-        case 'left': movePiece(-1, 0); break;
-        case 'right': movePiece(1, 0); break;
-        case 'forward': movePiece(0, -1); break;
-        case 'back': movePiece(0, 1); break;
-        case 'rotY': rotateActivePiece('y'); break;
-        case 'rotX': rotateActivePiece('x'); break;
-        case 'rotZ': rotateActivePiece('z'); break;
-        case 'drop': dropPiece(); break;
-        case 'reset':
-          audio.playSfx('click');
-          loadLevel(currentLevelIndex);
-          break;
-        case 'next':
-          audio.playSfx('click');
-          loadLevel(currentLevelIndex + 1);
-          break;
-      }
-    }
-
-    // Bind bottom HUD buttons
-    document.querySelectorAll('[data-act]').forEach(btn => {
-      btn.addEventListener('click', () => handleAction(btn.dataset.act));
-    });
-
-    // Top bar buttons
-    document.getElementById('btn-audio').addEventListener('click', () => {
-      audio.init();
-      const on = audio.toggle();
-      document.getElementById('audio-icon').textContent = on ? '🔊' : '🔇';
-      showToast(on ? 'Audio ON' : 'Audio Muted');
-    });
-
-    document.getElementById('btn-env').addEventListener('click', () => {
-      audio.playSfx('click');
-      isPassthrough = !isPassthrough;
-      envDecorGroup.visible = !isPassthrough;
-      scene.background = new THREE.Color(isPassthrough ? 0x1E293B : MEMPHIS_COLORS.bgCream);
-      document.getElementById('env-label').textContent = isPassthrough ? 'Dark AR' : 'Studio';
-    });
-
-    document.getElementById('btn-levels').addEventListener('click', () => {
-      audio.playSfx('click');
-      openModal('panel-levels');
-    });
-    document.getElementById('btn-close-levels').addEventListener('click', () => {
-      audio.playSfx('click');
-      openModal(null);
-    });
-    document.getElementById('btn-reset').addEventListener('click', () => handleAction('reset'));
-    document.getElementById('btn-xr-ar').addEventListener('click', enterXR);
-
-    document.getElementById('btn-start-play').addEventListener('click', () => {
-      audio.init();
-      audio.playSfx('click');
-      openModal(null);
-      isPlaying = true;
-    });
-    document.getElementById('btn-menu-levels').addEventListener('click', () => {
-      audio.playSfx('click');
-      openModal('panel-levels');
-    });
-    document.getElementById('btn-result-retry').addEventListener('click', () => {
-      audio.playSfx('click');
-      loadLevel(currentLevelIndex);
-      openModal(null);
-      isPlaying = true;
-    });
-    document.getElementById('btn-result-next').addEventListener('click', () => {
-      audio.playSfx('click');
-      loadLevel(currentLevelIndex + 1);
-      openModal(null);
-      isPlaying = true;
-    });
-
-    // Keyboard Controls Fallback
-    window.addEventListener('keydown', (e) => {
-      if (!isPlaying) return;
-      const k = e.key.toLowerCase();
-      if (k === 'arrowleft' || k === 'a') handleAction('left');
-      else if (k === 'arrowright' || k === 'd') handleAction('right');
-      else if (k === 'arrowup' || k === 'w') handleAction('forward');
-      else if (k === 'arrowdown' || k === 's') handleAction('back');
-      else if (k === 'e') handleAction('rotY');
-      else if (k === 'q') handleAction('rotX');
-      else if (k === 'r') handleAction('rotZ');
-      else if (k === ' ') {
-        e.preventDefault();
-        handleAction('drop');
-      }
-    });
-
-    // Responsive Resize
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    // Initialize Level 1
-    loadLevel(0);
-
-    // =========================================================================
-    // 9. ANIMATION LOOP (Works seamlessly for WebGL & WebXR)
-    // =========================================================================
-    const clock = new THREE.Clock();
-    renderer.setAnimationLoop(() => {
-      const t = clock.getElapsedTime();
-      controls.update();
-
-      // Gentle Corporate Memphis floating animation
-      floatingShapes.forEach(s => {
-        s.position.y = s.userData.baseY + Math.sin(t * s.userData.speed + s.userData.phase) * 0.14;
-        s.rotation.x += s.userData.rotSpeed * 0.01;
-        s.rotation.y += s.userData.rotSpeed * 0.012;
-      });
-
-      // Subtle pulse on target silhouette
-      targetCellsGroup.children.forEach((m, i) => {
-        m.material.opacity = 0.2 + Math.sin(t * 2.5 + i * 0.3) * 0.07;
-      });
-
-      updateHandTracking();
-      renderer.render(scene, camera);
-    });
-  </script>
-</body>
-</html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cubícula: puzzle 3D en VR</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:ui-rounded,"Trebuchet MS",sans-serif;background:#ffd6c9}
+canvas{touch-action:none;display:block}
+#hud{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px}
+button{font:700 14px inherit;font-family:inherit;border:3px solid #241b4b;border-radius:12px;background:#fff;color:#241b4b;padding:8px 12px;box-shadow:0 3px 0 #241b4b;cursor:pointer}
+#vr{background:#ffc93c}
+#info{position:fixed;top:8px;left:8px;width:min(300px,60vw);border:3px solid #241b4b;border-radius:14px}
+#help{position:fixed;top:8px;right:8px;width:190px;font-size:12px;background:#fffc;border-radius:10px;padding:8px;color:#241b4b}
+@media(max-width:650px){#help{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<div id="hud"><button id="vr">Entrar en VR</button></div>
+<div id="help">Ratón: mover y clic para soltar. Botón derecho: girar cámara.<br>Teclas: flechas/WASD mover, Q E R F girar, Espacio soltar, U deshacer.</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const V=THREE.Vector3, S=.07, INK=0x241b4b, COL=[0xff6b6b,0xffc93c,0x4ecdc4,0x6c5ce7,0xff8fd0,0x5dd39e,0x4d96ff,0xff9f45];
+
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.prepend(R.domElement);
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.02,50);
+const world=new THREE.Group();scene.add(world);
+const orbit=new OrbitControls(cam,R.domElement);
+orbit.mouseButtons={RIGHT:THREE.MOUSE.ROTATE};orbit.touches={TWO:THREE.TOUCH.DOLLY_ROTATE};
+function resetCam(){cam.position.set(0,1.65,.45);orbit.target.set(0,1.05,-.55);orbit.update()}
+resetCam();
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+
+/* Estudio */
+scene.add(new THREE.HemisphereLight(0xffffff,0xc9b6ff,2.2));
+const sun=new THREE.DirectionalLight(0xffffff,1);sun.position.set(2,4,1);scene.add(sun);
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,
+ vertexShader:'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'varying float h;void main(){vec3 a=vec3(1.,.76,.68),b=vec3(.55,.72,1.);gl_FragColor=vec4(mix(a,b,smoothstep(-.05,.7,h)),1.);}'})));
+const lam=c=>new THREE.MeshLambertMaterial({color:c}), inkM=new THREE.MeshBasicMaterial({color:INK,side:THREE.BackSide}), lineM=new THREE.LineBasicMaterial({color:INK});
+function inked(geo,c,k=1.07,lines=true){const m=new THREE.Mesh(geo,lam(c)),o=new THREE.Mesh(geo,inkM);o.scale.setScalar(k);m.add(o);if(lines)m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),lineM));return m}
+const floor=new THREE.Mesh(new THREE.CircleGeometry(4,48),lam(0xffe8a3));floor.rotation.x=-Math.PI/2;scene.add(floor);
+const deco=[new THREE.TorusGeometry(.3,.11,12,24),new THREE.IcosahedronGeometry(.3),new THREE.ConeGeometry(.25,.5,5),new THREE.OctahedronGeometry(.3)];
+const floats=[];
+for(let i=0;i<14;i++){const m=inked(deco[i%4],COL[i%8],1.05),a=i/14*Math.PI*2;m.position.set(Math.cos(a)*3.2,.7+(i*7%10)*.28,Math.sin(a)*3.2);m.userData.y=m.position.y;scene.add(m);floats.push(m)}
+
+/* Audio */
+let ac,master,musicBus,musicOn=true,step=0,next=0;
+function audio(){if(ac){ac.resume();return}
+ ac=new AudioContext();master=ac.createGain();master.gain.value=.6;master.connect(ac.destination);
+ const lp=ac.createBiquadFilter();lp.frequency.value=2400;musicBus=ac.createGain();musicBus.connect(lp).connect(master);next=ac.currentTime;
+ setInterval(()=>{while(next<ac.currentTime+.25){
+  const ch=[[60,64,67,71],[57,60,64,67],[53,57,60,64],[55,59,62,65]][(step>>4)%4], s=step%16;
+  const n=[0,-1,2,1,-1,3,-1,2,0,-1,1,-1,3,2,-1,1][s];
+  if(n>=0){tone(ch[n]+12,.35,'sine',.14,next,musicBus);tone(ch[n]+36,.07,'sine',.05,next,musicBus)}
+  if(s==0)ch.forEach(m=>tone(m-12,1.9,'triangle',.035,next,musicBus));
+  if(s%8==0)tone(36,.18,'sine',.3,next,musicBus);
+  if(s%4==2)tone(108,.03,'square',.012,next,musicBus);
+  next+=.15;step++}},60)}
+function tone(m,d,type,g,t=ac.currentTime,out=master){const o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.value=440*2**((m-69)/12);
+ a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g,t+.008);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(out);o.start(t);o.stop(t+d+.02)}
+function sfx(k){if(!ac)return;const q={move:[72],rot:[76,83],snap:[55,67],err:[46,42],win:[72,76,79,84,88]}[k];q.forEach((n,i)=>tone(n,k=='win'?.45:.14,k=='err'?'square':'triangle',k=='err'?.08:.25,ac.currentTime+i*(k=='win'?.11:.05)))}
+
+/* Niveles: cada objetivo se construye dejando caer las piezas, así siempre tiene solución */
+const SHAPES='000100|000100200|000100001|000100200300|000100200001|000100200101|000100101201|000100001101|000100010001|000100010011'.split('|').map(s=>s.match(/.../g).map(c=>[...c].map(Number)));
+const norm=c=>{const m=[0,1,2].map(i=>Math.min(...c.map(p=>p[i])));return c.map(p=>p.map((v,i)=>v-m[i]))};
+const rotate=(c,a)=>norm(c.map(([x,y,z])=>a=='y'?[z,y,-x]:a=='x'?[x,-z,y]:[-y,x,z]));
+const size=(c,i)=>Math.max(...c.map(p=>p[i]))+1;
+const key=(x,y,z)=>x+','+y+','+z;
+function drop(c,x,z,occ){const free=y=>c.every(p=>!occ.has(key(p[0]+x,p[1]+y,p[2]+z)));let y=G[2]-size(c,1);if(y<0||!free(y))return null;while(y>0&&free(y-1))y--;return y}
+function generate(L){
+ let seed=L*7919;const rnd=n=>(seed=seed*16807%2147483647)%n;
+ G=L<5?[4,4,5]:L<9?[5,4,5]:L<13?[5,5,6]:L<17?[6,5,6]:[6,6,7];
+ const obstacles=[],occ=new Set();
+ for(let i=0;i<Math.floor((L-1)/3);){const x=rnd(G[0]),z=rnd(G[1]);if(!occ.has(key(x,0,z))){occ.add(key(x,0,z));obstacles.push([x,0,z]);i++}}
+ const queue=[],n=3+Math.floor(L*.45);
+ for(let i=0;i<n;i++){
+  let base=SHAPES[rnd(Math.min(SHAPES.length,3+Math.floor(L/2)))],best=null;
+  for(let t=0;t<200;t++){let c=base;for(let r=rnd(4);r--;)c=rotate(c,'y');if(L>5&&rnd(3)==0)c=rotate(c,'x');
+   const w=size(c,0),d=size(c,2);if(w>G[0]||d>G[1])continue;const x=rnd(G[0]-w+1),z=rnd(G[1]-d+1),y=drop(c,x,z,occ);if(y===null)continue;
+   const cells=c.map(p=>[p[0]+x,p[1]+y,p[2]+z]),own=new Set(cells.map(p=>key(...p)));
+   const holes=cells.filter(p=>p[1]&&!occ.has(key(p[0],p[1]-1,p[2]))&&!own.has(key(p[0],p[1]-1,p[2]))).length;
+   const score=(y+size(c,1))*12+holes*20+rnd(15);if(!best||score<best.score)best={score,c,cells}}
+  if(!best)continue;best.cells.forEach(p=>occ.add(key(...p)));
+  let shown=best.c;for(let r=rnd(4);r--;)shown=rotate(shown,'y');
+  queue.push({shape:shown,cells:best.cells,color:COL[(i+L)%8]})}
+ return {obstacles,queue}}
+
+/* Estado y tablero */
+let G,level=1,data,idx,occ,target,placed,active,cur,px,pz,msg='',timeLeft=0,over=false,started=false,winAt=0,grab=null;
+const board=new THREE.Group(),pieces=new THREE.Group();world.add(board,pieces);
+const cubeG=new THREE.BoxGeometry(S*.92,S*.92,S*.92);
+const local=(x,y,z)=>new V((x-(G[0]-1)/2)*S,.8+(y+.5)*S,-.55+(z-(G[1]-1)/2)*S);
+function group(cells,color,ghost){const g=new THREE.Group(),mid=[0,1,2].map(i=>(size(cells,i)-1)/2);
+ for(const p of cells){const m=ghost?new THREE.LineSegments(new THREE.EdgesGeometry(cubeG),new THREE.LineBasicMaterial({color})):inked(cubeG,color);m.position.set((p[0]-mid[0])*S,(p[1]-mid[1])*S,(p[2]-mid[2])*S);g.add(m)}return g}
+const center=(c,x,y,z)=>local(x+(size(c,0)-1)/2,y+(size(c,1)-1)/2,z+(size(c,2)-1)/2);
+let ghost;
+function load(l){level=(l+20)%20+1;data=generate(level);board.clear();pieces.clear();grab=null;ghost=active=null;
+ idx=0;over=false;winAt=0;occ=new Set(data.obstacles.map(p=>key(...p)));target=new Set(data.queue.flatMap(q=>q.cells.map(p=>key(...p))));placed=[];
+ const base=inked(new THREE.BoxGeometry(G[0]*S+.03,.03,G[1]*S+.03),0x6c5ce7,1.02);base.position.set(0,.782,-.55);board.add(base);
+ const tm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.22,depthWrite:false}),tl=new THREE.LineBasicMaterial({color:0xffffff}),tg=new THREE.BoxGeometry(S*.8,S*.8,S*.8);
+ for(const k of target){const m=new THREE.Mesh(tg,tm);m.position.copy(local(...k.split(',').map(Number)));m.add(new THREE.LineSegments(new THREE.EdgesGeometry(tg),tl));board.add(m)}
+ for(const p of data.obstacles){const m=inked(cubeG,0x8a84a8);m.position.copy(local(...p));board.add(m)}
+ timeLeft=level>=8?45+data.queue.length*18:0;msg='Rellena la silueta blanca';spawn();draw()}
+function spawn(){if(active)pieces.remove(active);active=null;if(idx>=data.queue.length)return;cur=data.queue[idx].shape;px=Math.floor((G[0]-size(cur,0))/2);pz=Math.floor((G[1]-size(cur,2))/2);build()}
+function build(){if(active)pieces.remove(active);active=group(cur,data.queue[idx].color);pieces.add(active);place()}
+const clamp=THREE.MathUtils.clamp;
+function place(){px=clamp(px,0,G[0]-size(cur,0));pz=clamp(pz,0,G[1]-size(cur,2));
+ if(!grab)active.position.copy(center(cur,px,G[2]+.4,pz));
+ if(ghost)pieces.remove(ghost);ghost=null;const y=drop(cur,px,pz,occ);if(y===null)return;
+ const ok=cur.every(p=>target.has(key(p[0]+px,p[1]+y,p[2]+pz)));ghost=group(cur,ok?0x087f5b:0xd6204e,true);ghost.position.copy(center(cur,px,y,pz));pieces.add(ghost)}
+function move(dx,dz){if(!active||over)return;started=true;const a=px,b=pz;px+=dx;pz+=dz;place();if(a!=px||b!=pz)sfx('move')}
+function turn(a){if(!active||over)return;started=true;cur=rotate(cur,a);build();sfx('rot')}
+function release(){grab=null;if(!active||over)return;started=true;const y=drop(cur,px,pz,occ);
+ const cells=y===null?null:cur.map(p=>[p[0]+px,p[1]+y,p[2]+pz]);
+ if(!cells||!cells.every(p=>target.has(key(...p)))){msg='Ahí se sale de la silueta';sfx('err');place();draw();return}
+ cells.forEach(p=>occ.add(key(...p)));const g=active;g.position.copy(center(cur,px,y,pz));placed.push({g,cells});active=null;idx++;sfx('snap');
+ if(ghost)pieces.remove(ghost);ghost=null;spawn();msg='¡Encaje perfecto!';
+ if(idx>=data.queue.length){over=true;sfx('win');msg=level==20?'¡Completaste los 20 niveles!':'¡Nivel superado!';if(level<20)winAt=performance.now()+2800}draw()}
+function undo(){if(over||!placed.length)return;const l=placed.pop();pieces.remove(l.g);l.cells.forEach(p=>occ.delete(key(...p)));idx--;grab=null;spawn();msg='Pieza recuperada';sfx('rot');draw()}
+
+/* Paneles y botones */
+function panel(w,h,pw,ph){const c=document.createElement('canvas');c.width=pw;c.height=ph;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));return {c,t,m,x:c.getContext('2d')}}
+function paint(p,bg,lines){const {x,c,t}=p;x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);x.strokeStyle='#241b4b';x.lineWidth=14;x.strokeRect(0,0,c.width,c.height);
+ x.fillStyle='#241b4b';x.textAlign='center';x.textBaseline='middle';lines.forEach(([s,y,f])=>{x.font=`bold ${f}px Trebuchet MS,sans-serif`;x.fillText(s,c.width/2,y,c.width-30)});t.needsUpdate=true}
+const menu=new THREE.Group();menu.position.set(-.44,1.15,-.45);menu.rotation.y=.6;world.add(menu);
+const info=panel(.36,.2,540,300);info.m.position.y=.15;menu.add(info.m);info.c.id='info';document.body.append(info.c);
+function draw(){paint(info,'#fff7e6',[['Nivel '+level+' de 20',50,48],['Piezas '+idx+' / '+data.queue.length,115,34],[timeLeft?'Tiempo '+Math.ceil(timeLeft)+' s':'Sin límite de tiempo',165,34],[msg,235,32]])}
+let mainHand='right',session=null;
+const ACT=[['Anterior',()=>load(level-2)],['Siguiente',()=>load(level)],['Reiniciar',()=>load(level-1)],['Deshacer',undo],['Girar Y',()=>turn('y')],['Girar X',()=>turn('x')],['Girar Z',()=>turn('z')],['Soltar',release],
+ ['Música',()=>{musicOn=!musicOn;audio();musicBus.gain.value=+musicOn}],['Cambiar mano',()=>{mainHand=mainHand=='right'?'left':'right';grab=null;msg='Mano principal: '+(mainHand=='right'?'derecha':'izquierda');draw()}],['Salir de VR',()=>session?.end()]];
+const buttons=ACT.map(([n,fn],i)=>{const p=panel(.11,.055,220,110);paint(p,'#'+COL[[6,5,1,7,2,4,0,5,2,4,0][i]].toString(16).padStart(6,'0'),[[n,55,34]]);
+ p.m.position.set((i%3-1)*.12,.01-Math.floor(i/3)*.065,0);menu.add(p.m);
+ if(n!='Salir de VR'){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{audio();fn();b.blur()};document.getElementById('hud').append(b)}
+ return {m:p.m,fn}});
+
+/* Manos: 25 articulaciones con suavizado EMA e histéresis */
+const TIPS=['thumb','index-finger','middle-finger','ring-finger','pinky-finger'];
+const CHAINS=TIPS.map((f,i)=>['wrist',...(i?['metacarpal','phalanx-proximal','phalanx-intermediate','phalanx-distal','tip']:['metacarpal','phalanx-proximal','phalanx-distal','tip']).map(s=>f+'-'+s)]);
+const NAMES=[...new Set(CHAINS.flat())];
+const ball=new THREE.SphereGeometry(1,12,8),stick=new THREE.CylinderGeometry(1,1,1,8),UP=new V(0,1,0);
+const hands=[0,1].map(i=>{const src=R.xr.getHand(i);scene.add(src);const vis=new THREE.Group();scene.add(vis);vis.visible=false;
+ const h={src,vis,side:null,j:{},bones:[],pinch:false,pos:new V(),prevZ:new Map()};
+ src.addEventListener('connected',e=>h.side=e.data.handedness);src.addEventListener('disconnected',()=>h.side=null);
+ const c=i?0x4ecdc4:0xff8fd0;
+ for(const n of NAMES){const m=inked(ball,c,1.18,false);m.scale.setScalar(n=='wrist'?.018:n.endsWith('tip')?.0075:.009);vis.add(m);h.j[n]=m}
+ for(const ch of CHAINS)for(let k=1;k<ch.length;k++){const m=inked(stick,c,1.2,false);vis.add(m);h.bones.push([m,h.j[ch[k-1]],h.j[ch[k]]])}
+ return h});
+function updateHand(h,dt,now){
+ const ok=h.src.visible&&NAMES.every(n=>h.src.joints[n]?.visible);
+ if(!ok){if(grab===h){grab=null;if(active)place()}h.vis.visible=h.pinch=false;h.prevZ.clear();return}
+ const a=h.vis.visible?1-Math.exp(-dt*28):1;h.vis.visible=true;
+ for(const n of NAMES){h.j[n].position.lerp(h.src.joints[n].position,a);h.j[n].quaternion.slerp(h.src.joints[n].quaternion,a)}
+ for(const [m,p,q] of h.bones){const d=q.position.clone().sub(p.position),len=d.length();m.position.copy(p.position).addScaledVector(d,.5);m.scale.set(.0065,len,.0065);m.quaternion.setFromUnitVectors(UP,d.normalize())}
+ const th=h.j['thumb-tip'].position,ix=h.j['index-finger-tip'].position,d=th.distanceTo(ix);
+ h.pos.copy(th).add(ix).multiplyScalar(.5);const was=h.pinch;h.pinch=was?d<.036:d<.022;
+ const loc=world.worldToLocal(h.pos.clone());
+ if(h.side===mainHand){
+  if(h.pinch&&!was&&active&&!over&&loc.distanceTo(active.position)<.18){grab=h;h.off=active.position.clone().sub(loc);started=true;sfx('move')}
+  if(grab===h){if(!h.pinch)release();else{active.position.copy(loc).add(h.off);
+    const x=Math.round(active.position.x/S+(G[0]-size(cur,0))/2),z=Math.round((active.position.z+.55)/S+(G[1]-size(cur,2))/2);
+    const nx=clamp(x,0,G[0]-size(cur,0)),nz=clamp(z,0,G[1]-size(cur,2));if(nx!=px||nz!=pz){px=nx;pz=nz;place();sfx('move')}}}
+ }else{
+  if(h.pinch&&!was)h.start=h.pos.clone();
+  if(!h.pinch&&was&&h.start&&now-(h.last||0)>350){const m=h.pos.clone().sub(h.start);h.last=now;
+   turn(Math.abs(m.y)>.05&&Math.abs(m.y)>Math.abs(m.x)?'x':Math.abs(m.x)>.05?'z':'y')}
+ }
+ /* Toque con la punta del índice */
+ for(const b of buttons){const p=b.m.worldToLocal(ix.clone()),pz0=h.prevZ.get(b);h.prevZ.set(b,p.z);
+  if(!h.pinch&&pz0>.008&&p.z<=.008&&p.z>-.04&&Math.abs(p.x)<.055&&Math.abs(p.y)<.028&&now-(h.poke||0)>500){h.poke=now;audio();sfx('move');b.fn();break}}
+}
+
+/* Escritorio y táctil */
+const ray=new THREE.Raycaster(),plane=new THREE.Plane(),ptr=new THREE.Vector2();let down=null;
+const el=R.domElement;
+function aim(e){if(!active||over||session)return;ptr.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);ray.setFromCamera(ptr,cam);
+ plane.set(UP,-(.8+G[2]*S));const p=ray.ray.intersectPlane(plane,new V());if(!p)return;
+ move(Math.round(p.x/S+(G[0]-size(cur,0))/2)-px,Math.round((p.z+.55)/S+(G[1]-size(cur,2))/2)-pz)}
+el.addEventListener('pointerdown',e=>{audio();if(e.button==0){down=[e.clientX,e.clientY];aim(e)}});
+el.addEventListener('pointermove',e=>{if(e.isPrimary&&(e.pointerType=='mouse'?!e.buttons||down:down))aim(e)});
+el.addEventListener('pointerup',e=>{if(down&&e.button==0&&e.pointerType=='mouse'&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6)release();down=null});
+addEventListener('keydown',e=>{audio();const k=e.key.toLowerCase();
+ const f={arrowleft:()=>move(-1,0),a:()=>move(-1,0),arrowright:()=>move(1,0),d:()=>move(1,0),arrowup:()=>move(0,-1),w:()=>move(0,-1),arrowdown:()=>move(0,1),s:()=>move(0,1),
+  q:()=>turn('y'),e:()=>turn('y'),r:()=>turn('x'),f:()=>turn('z'),u:undo,' ':release}[k];if(f){e.preventDefault();f()}});
+
+/* Sesión VR */
+const vr=document.getElementById('vr');let calibrate=false;
+const no=t=>{vr.textContent=t;vr.disabled=true};
+if(!navigator.xr)no('VR no disponible');else navigator.xr.isSessionSupported('immersive-vr').then(ok=>ok||no('VR no disponible')).catch(()=>no('VR bloqueada'));
+vr.onclick=async()=>{audio();try{
+ session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});
+ R.xr.setReferenceSpaceType('local-floor');
+ session.addEventListener('end',()=>{session=null;grab=null;world.position.y=0;resetCam();place&&active&&place()});
+ await R.xr.setSession(session);calibrate=true;started=true}catch(e){session?.end();msg='No se pudo iniciar VR';draw()}};
+
+let last=performance.now(),shownT=0;
+load(0);
+R.setAnimationLoop(now=>{const dt=Math.min((now-last)/1000,.05);last=now;
+ floats.forEach((m,i)=>{m.rotation.x+=dt*.2;m.rotation.y+=dt*.3;m.position.y=m.userData.y+Math.sin(now/1500+i)*.1});
+ if(session){const y=R.xr.getCamera().position.y;if(calibrate&&y>.5){world.position.y=clamp(y-1.55,-.6,.4);calibrate=false}
+  world.updateMatrixWorld();hands.forEach(h=>updateHand(h,dt,now))}
+ else{orbit.update();hands.forEach(h=>h.vis.visible=false)}
+ if(timeLeft&&started&&!over){timeLeft-=dt;if(timeLeft<=0){sfx('err');load(level-1);msg='Se acabó el tiempo. Inténtalo otra vez';draw()}
+  else if(Math.ceil(timeLeft)!=shownT){shownT=Math.ceil(timeLeft);draw()}}
+ if(winAt&&now>winAt)load(level);
+ R.render(scene,cam)});
+</script></body></html>
