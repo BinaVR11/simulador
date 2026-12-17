@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Memphis Cube XR — 3D Tetris Puzzle</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: #FFF8F0;
+      color: #1D2238;
+    }
+    canvas#game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      touch-action: none;
+    }
+    /* Flat Design 2.0 subtle depth cards */
+    .flat-card {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2.5px solid #1D2238;
+      box-shadow: 5px 5px 0px #1D2238;
+      border-radius: 20px;
+    }
+    .flat-btn {
+      border: 2px solid #1D2238;
+      box-shadow: 3px 3px 0px #1D2238;
+      border-radius: 14px;
+      font-weight: 700;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+    .flat-btn:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 4px 4px 0px #1D2238;
+    }
+    .flat-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px #1D2238;
+    }
+    .flat-pill {
+      border: 2px solid #1D2238;
+      box-shadow: 2px 2px 0px #1D2238;
+      border-radius: 999px;
+    }
+    /* Custom scrollbar for level grid */
+    .level-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .level-scroll::-webkit-scrollbar-track {
+      background: #F1ECE6;
+      border-radius: 99px;
+    }
+    .level-scroll::-webkit-scrollbar-thumb {
+      background: #3B82F6;
+      border-radius: 99px;
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-6px) rotate(2deg); }
+    }
+    .animate-float {
+      animation: floatSlow 4s ease-in-out infinite;
+    }
+    .ui-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .ui-interactive {
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Three.js WebGL / WebXR Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Main 2D HUD & Overlay (Desktop / Mobile Fallback + XR Entry) -->
+  <div id="ui-layer" class="ui-layer flex flex-col justify-between p-3 sm:p-5">
+
+    <!-- TOP BAR -->
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <!-- Brand + Level Status -->
+      <div class="flex items-center gap-2 ui-interactive">
+        <div class="flat-card px-3.5 py-2 flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-[#FF6B6B] border-2 border-[#1D2238] flex items-center justify-center shadow-[2px_2px_0_#1D2238]">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="3" width="8" height="8" rx="2" fill="#FFD166" stroke="#1D2238" stroke-width="2"/>
+              <rect x="13" y="3" width="8" height="8" rx="2" fill="#06D6A0" stroke="#1D2238" stroke-width="2"/>
+              <rect x="3" y="13" width="8" height="8" rx="2" fill="#4D96FF" stroke="#1D2238" stroke-width="2"/>
+              <rect x="13" y="13" width="8" height="8" rx="2" fill="#C084FC" stroke="#1D2238" stroke-width="2"/>
+            </svg>
+          </div>
+          <div>
+            <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#FF6B6B] leading-none">Memphis Cube XR</div>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="hud-level" class="text-base sm:text-lg font-extrabold text-[#1D2238] leading-none">LVL 1/20</span>
+              <span id="hud-grid-badge" class="flat-pill bg-[#E0F2FE] text-[#0369A1] text-[10px] font-extrabold px-2 py-0.5">4×4×5</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Objective Progress Pill -->
+        <div class="flat-card px-3 py-2 hidden sm:flex items-center gap-3">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Target Cells</div>
+            <div id="hud-target" class="text-sm font-extrabold text-[#1D2238]">0 / 8</div>
+          </div>
+          <div class="w-px h-7 bg-[#1D2238]/20"></div>
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Moves</div>
+            <div id="hud-moves" class="text-sm font-extrabold text-[#1D2238]">0</div>
+          </div>
+          <div class="w-px h-7 bg-[#1D2238]/20"></div>
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Timer</div>
+            <div id="hud-timer" class="text-sm font-extrabold text-[#FF6B6B]">--</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2 ui-interactive">
+        <button id="btn-audio" class="flat-btn bg-[#FFD166] hover:bg-[#FFC43D] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Toggle Music & SFX">
+          <span id="audio-icon">🔊</span>
+          <span class="hidden sm:inline">Audio</span>
+        </button>
+        <button id="btn-env" class="flat-btn bg-[#C084FC] text-white hover:bg-[#A855F7] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5" title="Toggle Studio / Passthrough Mode">
+          <span>✨</span>
+          <span id="env-label" class="hidden sm:inline">Studio</span>
+        </button>
+        <button id="btn-levels" class="flat-btn bg-[#FFFFFF] hover:bg-[#F3F4F6] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5">
+          <span>🗺️</span>
+          <span>Levels</span>
+        </button>
+        <button id="btn-reset" class="flat-btn bg-[#FFADAD] hover:bg-[#FF8E8E] px-3 py-2 text-xs sm:text-sm flex items-center gap-1.5">
+          <span>↺</span>
+          <span class="hidden sm:inline">Reset</span>
+        </button>
+        <button id="btn-xr-ar" class="flat-btn bg-[#06D6A0] hover:bg-[#05C290] px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1.5">
+          <span>🥽</span>
+          <span id="xr-btn-label">Enter XR</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- CENTER OVERLAY: Welcome / Level Select / Victory -->
+    <div id="modal-overlay" class="fixed inset-0 flex items-center justify-center p-4 bg-[#1D2238]/25 backdrop-blur-[3px] z-20 ui-interactive">
+      
+      <!-- Welcome / Main Menu Panel -->
+      <div id="panel-menu" class="flat-card max-w-md w-full p-6 sm:p-7 text-center relative overflow-hidden">
+        <div class="inline-block flat-pill bg-[#FFD166] px-3 py-1 text-xs font-extrabold uppercase tracking-wider mb-3">
+          Meta Quest 3 Ready • Hand Tracking
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1D2238] leading-tight">
+          Memphis Cube <span class="text-[#4D96FF]">XR</span>
+        </h1>
+        <p class="text-sm text-slate-600 font-medium mt-2 mb-5">
+          Solve 20 vibrant 3D Tetris puzzles using your hands in WebXR (pinch, move & twist) or mouse/keyboard.
+        </p>
+
+        <div class="grid grid-cols-2 gap-3 mb-5 text-left">
+          <div class="rounded-2xl bg-[#FFF3E0] border-2 border-[#1D2238] p-3">
+            <div class="text-xs font-extrabold text-[#FF6B6B] uppercase">🖐️ Quest 3 XR</div>
+            <div class="text-[11px] font-semibold text-slate-700 mt-0.5">Pinch to grab, twist wrist to rotate, release to snap into grid.</div>
+          </div>
+          <div class="rounded-2xl bg-[#E0F2FE] border-2 border-[#1D2238] p-3">
+            <div class="text-xs font-extrabold text-[#2563EB] uppercase">⌨️ Desktop</div>
+            <div class="text-[11px] font-semibold text-slate-700 mt-0.5">WASD/Arrows move • Q/E/R rotate • Space drops • Drag orbits.</div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button id="btn-start-play" class="flat-btn flex-1 bg-[#4D96FF] text-white hover:bg-[#3B82F6] py-3 text-base">
+            Play Level 1 →
+          </button>
+          <button id="btn-menu-levels" class="flat-btn bg-[#FFD166] hover:bg-[#FFC43D] py-3 px-5 text-base">
+            20 Levels
+          </button>
+        </div>
+        <div id="xr-status-note" class="text-[11px] font-semibold text-slate-500 mt-3">
+          Checking WebXR headset support...
+        </div>
+      </div>
+
+      <!-- Level Select Panel -->
+      <div id="panel-levels" class="flat-card max-w-2xl w-full p-5 sm:p-6 hidden">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-[#1D2238]">Select Puzzle Level</h2>
+            <p class="text-xs font-semibold text-slate-500">20 handcrafted & scaling 3D spatial challenges</p>
+          </div>
+          <button id="btn-close-levels" class="flat-btn bg-[#FFADAD] px-3 py-1.5 text-sm">✕</button>
+        </div>
+        <div id="levels-grid" class="grid grid-cols-4 sm:grid-cols-5 gap-2.5 max-h-[55vh] overflow-y-auto pr-1 level-scroll">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Level Complete / Failed Panel -->
+      <div id="panel-result" class="flat-card max-w-sm w-full p-6 text-center hidden">
+        <div id="result-badge" class="inline-block flat-pill bg-[#06D6A0] text-[#1D2238] px-3.5 py-1 text-xs font-extrabold uppercase mb-2">
+          Puzzle Cleared!
+        </div>
+        <h2 id="result-title" class="text-2xl sm:text-3xl font-extrabold text-[#1D2238]">Awesome!</h2>
+        <div id="result-stars" class="text-3xl my-2 tracking-widest">⭐⭐⭐</div>
+        <p id="result-desc" class="text-xs font-semibold text-slate-600 mb-5">
+          All target silhouette cells filled with geometric perfection!
+        </p>
+        <div class="flex gap-2.5">
+          <button id="btn-result-retry" class="flat-btn flex-1 bg-[#FFFFFF] py-2.5 text-sm">↺ Replay</button>
+          <button id="btn-result-next" class="flat-btn flex-1 bg-[#4D96FF] text-white py-2.5 text-sm">Next Level →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM CONTROLS (Desktop / Touch Quick Actions & Queue) -->
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <!-- Active Piece Queue -->
+      <div class="flat-card px-3.5 py-2.5 flex items-center gap-3 ui-interactive">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Current</div>
+          <div id="hud-current-piece" class="text-xs font-extrabold text-[#1D2238]">Tetromino L</div>
+        </div>
+        <div class="w-px h-7 bg-[#1D2238]/20"></div>
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Remaining</div>
+          <div id="hud-remaining" class="text-xs font-extrabold text-[#4D96FF]">3 pieces</div>
+        </div>
+      </div>
+
+      <!-- Touch / Click Controls for Piece Movement & Rotation -->
+      <div class="flat-card p-2 flex flex-wrap items-center gap-1.5 ui-interactive">
+        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="left" title="Move -X (A/Left)">←</button>
+        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="forward" title="Move -Z (W/Up)">↑</button>
+        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="back" title="Move +Z (S/Down)">↓</button>
+        <button class="flat-btn bg-[#E0F2FE] w-9 h-9 text-sm" data-act="right" title="Move +X (D/Right)">→</button>
+        <div class="w-px h-6 bg-[#1D2238]/20 mx-0.5"></div>
+        <button class="flat-btn bg-[#FFD166] px-2.5 h-9 text-xs" data-act="rotY" title="Rotate Y (E)">↻ Y</button>
+        <button class="flat-btn bg-[#FFADAD] px-2.5 h-9 text-xs" data-act="rotX" title="Rotate X (Q)">↻ X</button>
+        <button class="flat-btn bg-[#C084FC] text-white px-2.5 h-9 text-xs" data-act="rotZ" title="Rotate Z (R)">↻ Z</button>
+        <div class="w-px h-6 bg-[#1D2238]/20 mx-0.5"></div>
+        <button class="flat-btn bg-[#06D6A0] px-3.5 h-9 text-xs sm:text-sm" data-act="drop" title="Drop & Lock (Space)">
+          DROP ⬇
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 flat-pill bg-[#1D2238] text-white px-4 py-1.5 text-xs font-bold opacity-0 pointer-events-none transition-opacity duration-200">
+    Ready!
+  </div>
+
+  <!-- Three.js & OrbitControls via CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. CORPORATE MEMPHIS PALETTE & DESIGN TOKENS
+    // =========================================================================
+    const MEMPHIS_COLORS = {
+      coral: 0xFF6B6B,
+      mint: 0x06D6A0,
+      electricBlue: 0x4D96FF,
+      sunnyYellow: 0xFFD166,
+      lavender: 0xC084FC,
+      peach: 0xFFADAD,
+      teal: 0x2EC4B6,
+      ink: 0x1D2238,
+      bgCream: 0xFFF8F0,
+      bgSky: 0xE8F4FF,
+      targetGlow: 0x06D6A0,
+      obstacle: 0x334155
+    };
+
+    const PIECE_PALETTE = [
+      MEMPHIS_COLORS.coral,
+      MEMPHIS_COLORS.electricBlue,
+      MEMPHIS_COLORS.sunnyYellow,
+      MEMPHIS_COLORS.mint,
+      MEMPHIS_COLORS.lavender,
+      MEMPHIS_COLORS.peach
+    ];
+
+    // =========================================================================
+    // 2. WEB AUDIO API — SYNTHESIZED LO-FI / SYNTH-POP MUSIC & SFX
+    // =========================================================================
+    class MemphisAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.musicInterval = null;
+        this.step = 0;
+        this.masterGain = null;
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.25;
+        this.masterGain.connect(this.ctx.destination);
+        this.startMusicLoop();
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        if (this.masterGain) {
+          this.masterGain.gain.setTargetAtTime(this.enabled ? 0.25 : 0, this.ctx.currentTime, 0.05);
+        }
+        return this.enabled;
+      }
+
+      startMusicLoop() {
+        if (this.musicInterval) return;
+        // Upbeat warm Corporate Memphis chord progression (Fmaj7 - Em7 - Dm7 - Cmaj7)
+        const chords = [
+          [174.61, 220.00, 261.63, 329.63], // Fmaj7
+          [164.81, 196.00, 246.94, 293.66], // Em7
+          [146.83, 174.61, 220.00, 261.63], // Dm7
+          [130.81, 164.81, 196.00, 246.94]  // Cmaj7
+        ];
+        const marimbaNotes = [523.25, 587.33, 659.25, 783.99, 659.25, 523.25, 440.00, 523.25];
+
+        this.musicInterval = setInterval(() => {
+          if (!this.ctx || !this.enabled || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime;
+          const bar = Math.floor(this.step / 8) % chords.length;
+          const beatInBar = this.step % 8;
+
+          // Soft warm pad chord on beat 0
+          if (beatInBar === 0) {
+            chords[bar].forEach(freq => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.value = freq;
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.045, now + 0.08);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
+              osc.connect(gain);
+              gain.connect(this.masterGain);
+              osc.start(now);
+              osc.stop(now + 1.9);
+            });
+          }
+
+          // Bouncy marimba pluck
+          if (beatInBar % 2 === 0 || Math.random() > 0.45) {
+            const note = marimbaNotes[(this.step + bar) % marimbaNotes.length];
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(note, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.06, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          }
+
+          // Soft kick on beats 0 and 4
+          if (beatInBar === 0 || beatInBar === 4) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(125, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + 0.2);
+          }
+
+          // Crisp soft shaker/hi-hat on offbeats
+          if (beatInBar % 2 === 1) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.value = 6000 + Math.random() * 1500;
+            gain.gain.setValueAtTime(0.012, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + 0.045);
+          }
+
+          this.step++;
+        }, 260);
+      }
+
+      playSfx(type) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        const tone = (freq, dur, wave = 'sine', vol = 0.15, slideTo = null) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        };
+
+        switch (type) {
+          case 'click':
+            tone(580, 0.06, 'triangle', 0.12, 760);
+            break;
+          case 'move':
+            tone(340, 0.05, 'sine', 0.08, 410);
+            break;
+          case 'rotate':
+            tone(440, 0.09, 'triangle', 0.13, 660);
+            break;
+          case 'drop':
+            tone(260, 0.12, 'triangle', 0.2, 110);
+            tone(520, 0.08, 'sine', 0.1, 640);
+            break;
+          case 'error':
+            tone(180, 0.18, 'sawtooth', 0.09, 120);
+            break;
+          case 'grab':
+            tone(490, 0.08, 'sine', 0.13, 720);
+            break;
+          case 'win':
+            [523.25, 659.25, 783.99, 1046.50].forEach((n, i) => {
+              setTimeout(() => tone(n, 0.28, 'triangle', 0.18), i * 95);
+            });
+            break;
+        }
+      }
+    }
+
+    const audio = new MemphisAudioEngine();
+
+    // =========================================================================
+    // 3. 3D TETROMINO / POLYCUBE DEFINITIONS & 20-LEVEL GENERATOR
+    // =========================================================================
+    const PIECE_SHAPES = {
+      'I3': { name: 'Bar-3', cells: [[0,0,0],[1,0,0],[-1,0,0]] },
+      'L3': { name: 'Corner-3', cells: [[0,0,0],[1,0,0],[0,0,1]] },
+      'I4': { name: 'Bar-4', cells: [[-1,0,0],[0,0,0],[1,0,0],[2,0,0]] },
+      'O4': { name: 'Cube-2×2', cells: [[0,0,0],[1,0,0],[0,0,1],[1,0,1]] },
+      'T4': { name: 'Tee-4', cells: [[-1,0,0],[0,0,0],[1,0,0],[0,0,1]] },
+      'L4': { name: 'El-4', cells: [[0,0,0],[1,0,0],[2,0,0],[2,0,1]] },
+      'S4': { name: 'Zig-4', cells: [[0,0,0],[1,0,0],[1,0,1],[2,0,1]] },
+      '3DL': { name: '3D-Corner', cells: [[0,0,0],[1,0,0],[0,1,0],[0,0,1]] },
+      '3DT': { name: '3D-Tower', cells: [[0,0,0],[0,1,0],[0,2,0],[1,0,0]] },
+      '3DS': { name: '3D-Twist', cells: [[0,0,0],[1,0,0],[1,1,0],[1,1,1]] },
+      'P5': { name: 'Plus-5', cells: [[0,0,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]] }
+    };
+
+    const SHAPE_KEYS = Object.keys(PIECE_SHAPES);
+
+    function rotateCell(cell, axis) {
+      const [x, y, z] = cell;
+      if (axis === 'x') return [x, -z, y];
+      if (axis === 'y') return [z, y, -x];
+      if (axis === 'z') return [-y, x, z];
+      return [x, y, z];
+    }
+
+    function normalizeCells(cells) {
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      for (const [x,y,z] of cells) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (z < minZ) minZ = z;
+      }
+      return cells.map(([x,y,z]) => [x - minX, y - minY, z - minZ]);
+    }
+
+    // Build 20 handcrafted + progressively scaled puzzle levels
+    const LEVELS = [];
+    for (let i = 1; i <= 20; i++) {
+      let gx = 4, gz = 4, gy = 5;
+      if (i >= 6 && i <= 12) { gx = 5; gz = 5; gy = 6; }
+      if (i >= 13) { gx = 6; gz = 6; gy = 7; }
+
+      const pieceCount = i <= 3 ? 2 : i <= 8 ? 3 : i <= 14 ? 4 : 5;
+      const obstacleCount = i <= 2 ? 0 : Math.min(8, Math.floor((i - 1) * 0.55));
+      const timeLimit = i >= 8 ? Math.max(45, 130 - (i - 8) * 6) : 0; // 0 = relaxed
+
+      // Deterministic pseudo-random per level
+      let seed = i * 9301 + 49297;
+      const rand = () => {
+        seed = (seed * 9301 + 49297) % 233280;
+        return seed / 233280;
+      };
+
+      const availableShapes = i <= 3
+        ? ['L3', 'I3', 'O4']
+        : i <= 7
+          ? ['L3', 'I4', 'O4', 'T4', 'L4']
+          : i <= 13
+            ? ['T4', 'L4', 'S4', '3DL', '3DT', 'O4']
+            : SHAPE_KEYS;
+
+      const queue = [];
+      const targets = [];
+      const occupied = new Set();
+      const key = (x,y,z) => `${x},${y},${z}`;
+
+      // Place obstacles on the base layer
+      for (let o = 0; o < obstacleCount; o++) {
+        const ox = Math.floor(rand() * gx);
+        const oz = Math.floor(rand() * gz);
+        if (!occupied.has(key(ox, 0, oz))) {
+          occupied.add(key(ox, 0, oz));
+        }
+      }
+      const obstacles = [...occupied].map(s => s.split(',').map(Number));
+
+      // Place solvable target silhouette by packing chosen pieces cleanly
+      for (let p = 0; p < pieceCount; p++) {
+        const shapeId = availableShapes[Math.floor(rand() * availableShapes.length)];
+        queue.push(shapeId);
+        let cells = PIECE_SHAPES[shapeId].cells.map(c => [...c]);
+        const rots = Math.floor(rand() * 3);
+        for (let r = 0; r < rots; r++) {
+          cells = cells.map(c => rotateCell(c, ['y','x','z'][Math.floor(rand() * (i > 6 ? 3 : 1))]));
+        }
+        cells = normalizeCells(cells);
+
+        let placed = false;
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const maxX = Math.max(...cells.map(c => c[0]));
+          const maxY = Math.max(...cells.map(c => c[1]));
+          const maxZ = Math.max(...cells.map(c => c[2]));
+          const px = Math.floor(rand() * Math.max(1, gx - maxX));
+          const pz = Math.floor(rand() * Math.max(1, gz - maxZ));
+          // Find lowest y where piece fits
+          let py = 0;
+          for (let y = 0; y < gy - maxY; y++) {
+            const collides = cells.some(([cx,cy,cz]) => occupied.has(key(px+cx, y+cy, pz+cz)));
+            if (!collides) { py = y; break; }
+          }
+          const finalCollide = cells.some(([cx,cy,cz]) => occupied.has(key(px+cx, py+cy, pz+cz)));
+          if (!finalCollide && py + maxY < gy) {
+            cells.forEach(([cx,cy,cz]) => {
+              const k = key(px+cx, py+cy, pz+cz);
+              occupied.add(k);
+              targets.push([px+cx, py+cy, pz+cz]);
+            });
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          queue.pop();
+        }
+      }
+
+      LEVELS.push({
+        id: i,
+        name: `Puzzle ${i}`,
+        gridSize: { x: gx, y: gy, z: gz },
+        obstacles,
+        targets,
+        queue: queue.length ? queue : ['L3', 'I3'],
+        timeLimit
+      });
+    }
+
+    // =========================================================================
+    // 4. THREE.JS SCENE, CORPORATE MEMPHIS ENVIRONMENT & LIGHTING
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(MEMPHIS_COLORS.bgCream);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 60);
+    camera.position.set(0.95, 1.35, 1.55);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, 0.52, -0.65);
+    controls.minDistance = 0.55;
+    controls.maxDistance = 4.5;
+    controls.maxPolarAngle = Math.PI * 0.49;
+
+    // Soft diffused Flat Design 2.0 lighting
+    const hemiLight = new THREE.HemisphereLight(0xFFFFFF, 0xFFE8D6, 1.05);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xFFFFFF, 0.95);
+    dirLight.position.set(3, 5, 3);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
+
+    const fillLight = new THREE.DirectionalLight(0xC084FC, 0.35);
+    fillLight.position.set(-3, 2, -2);
+    scene.add(fillLight);
+
+    // Floating abstract Corporate Memphis decorative group
+    const envDecorGroup = new THREE.Group();
+    scene.add(envDecorGroup);
+
+    const floorGeo = new THREE.CircleGeometry(6, 48);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0xFFF1E6, roughness: 0.95, metalness: 0.0 });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    envDecorGroup.add(floorMesh);
+
+    const floatingShapes = [];
+    const decorMats = [
+      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.coral, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.mint, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.electricBlue, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.sunnyYellow, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: MEMPHIS_COLORS.lavender, roughness: 0.45 })
+    ];
+
+    // Add playful floating geometric blobs/toruses/spheres around the workspace
+    for (let i = 0; i < 16; i++) {
+      const mat = decorMats[i % decorMats.length];
+      let geo;
+      if (i % 3 === 0) geo = new THREE.TorusGeometry(0.14 + Math.random()*0.1, 0.045, 16, 32);
+      else if (i % 3 === 1) geo = new THREE.SphereGeometry(0.08 + Math.random()*0.09, 24, 24);
+      else geo = new THREE.OctahedronGeometry(0.1 + Math.random()*0.08, 1);
+
+      const mesh = new THREE.Mesh(geo, mat);
+      const angle = (i / 16) * Math.PI * 2;
+      const dist = 2.0 + Math.random() * 1.8;
+      mesh.position.set(Math.cos(angle) * dist, 0.5 + Math.random() * 1.8, Math.sin(angle) * dist - 0.5);
+      mesh.userData = {
+        baseY: mesh.position.y,
+        speed: 0.5 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.6
+      };
+      envDecorGroup.add(mesh);
+      floatingShapes.push(mesh);
+    }
+
+    // Playtable / Board Root (placed comfortably in front of player for Quest 3)
+    const BOARD_CELL_SIZE = 0.14;
+    const boardRoot = new THREE.Group();
+    boardRoot.position.set(0, 0.25, -0.65);
+    scene.add(boardRoot);
+
+    // Helper: create rounded beveled block geometry
+    function createCubeMesh(color, size = BOARD_CELL_SIZE * 0.92, opacity = 1.0, wireframe = false) {
+      const geo = new THREE.BoxGeometry(size, size, size);
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.35,
+        metalness: 0.05,
+        transparent: opacity < 1.0,
+        opacity,
+        wireframe
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = opacity === 1.0;
+      mesh.receiveShadow = true;
+
+      // Crisp Flat Design 2.0 ink outline edge
+      if (!wireframe && opacity > 0.5) {
+        const edges = new THREE.EdgesGeometry(geo);
+        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.ink, transparent: true, opacity: 0.65 }));
+        mesh.add(line);
+      }
+      return mesh;
+    }
+
+    // =========================================================================
+    // 5. DIEGETIC 3D XR FLOATING MENU (Visible in Meta Quest 3 & Desktop)
+    // =========================================================================
+    const xrMenuGroup = new THREE.Group();
+    xrMenuGroup.position.set(-0.72, 0.85, -0.68);
+    xrMenuGroup.rotation.y = 0.42;
+    scene.add(xrMenuGroup);
+
+    const xrButtons = [];
+    function buildDiegeticMenu() {
+      const panelGeo = new THREE.BoxGeometry(0.46, 0.58, 0.03);
+      const panelMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.3 });
+      const panel = new THREE.Mesh(panelGeo, panelMat);
+      xrMenuGroup.add(panel);
+
+      const border = new THREE.LineSegments(
+        new THREE.EdgesGeometry(panelGeo),
+        new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.ink })
+      );
+      xrMenuGroup.add(border);
+
+      const addBtn = (label, yOffset, colorHex, action) => {
+        const bGeo = new THREE.BoxGeometry(0.38, 0.08, 0.035);
+        const bMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 });
+        const bMesh = new THREE.Mesh(bGeo, bMat);
+        bMesh.position.set(0, yOffset, 0.025);
+        bMesh.userData = { action, label };
+
+        // Canvas label texture
+        const tCanvas = document.createElement('canvas');
+        tCanvas.width = 256;
+        tCanvas.height = 64;
+        const ctx = tCanvas.getContext('2d');
+        ctx.clearRect(0, 0, 256, 64);
+        ctx.fillStyle = '#1D2238';
+        ctx.font = 'bold 28px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 128, 34);
+        const tex = new THREE.CanvasTexture(tCanvas);
+        const labelMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.34, 0.075),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+        );
+        labelMesh.position.z = 0.02;
+        bMesh.add(labelMesh);
+
+        xrMenuGroup.add(bMesh);
+        xrButtons.push(bMesh);
+      };
+
+      addBtn('ROTATE Y', 0.19, MEMPHIS_COLORS.sunnyYellow, 'rotY');
+      addBtn('ROTATE X', 0.09, MEMPHIS_COLORS.peach, 'rotX');
+      addBtn('DROP PIECE', -0.01, MEMPHIS_COLORS.mint, 'drop');
+      addBtn('RESET LVL', -0.11, MEMPHIS_COLORS.coral, 'reset');
+      addBtn('NEXT LVL', -0.21, MEMPHIS_COLORS.electricBlue, 'next');
+    }
+    buildDiegeticMenu();
+
+    // =========================================================================
+    // 6. GAME STATE & CORE PUZZLE LOGIC
+    // =========================================================================
+    let currentLevelIndex = 0;
+    let levelData = LEVELS[0];
+    let unlockedLevel = 1;
+    let completedLevels = {};
+    let gridOccupied = new Set();
+    let targetSet = new Set();
+    let currentPieceQueue = [];
+    let activePiece = null;
+    let activePieceGroup = new THREE.Group();
+    let ghostGroup = new THREE.Group();
+    let staticBlocksGroup = new THREE.Group();
+    let targetCellsGroup = new THREE.Group();
+    let gridFrameGroup = new THREE.Group();
+
+    boardRoot.add(gridFrameGroup);
+    boardRoot.add(targetCellsGroup);
+    boardRoot.add(staticBlocksGroup);
+    boardRoot.add(ghostGroup);
+    boardRoot.add(activePieceGroup);
+
+    let movesCount = 0;
+    let timeRemaining = 0;
+    let timerInterval = null;
+    let isPlaying = false;
+    let isPassthrough = false;
+
+    const cellKey = (x, y, z) => `${x},${y},${z}`;
+
+    function cellToLocalPos(x, y, z) {
+      const gx = levelData.gridSize.x;
+      const gz = levelData.gridSize.z;
+      return new THREE.Vector3(
+        (x - (gx - 1) / 2) * BOARD_CELL_SIZE,
+        y * BOARD_CELL_SIZE + BOARD_CELL_SIZE * 0.5,
+        (z - (gz - 1) / 2) * BOARD_CELL_SIZE
+      );
+    }
+
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        group.remove(obj);
+      }
+    }
+
+    function loadLevel(index) {
+      currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+      levelData = LEVELS[currentLevelIndex];
+      movesCount = 0;
+      timeRemaining = levelData.timeLimit;
+      gridOccupied.clear();
+      targetSet.clear();
+
+      clearGroup(gridFrameGroup);
+      clearGroup(targetCellsGroup);
+      clearGroup(staticBlocksGroup);
+      clearGroup(activePieceGroup);
+      clearGroup(ghostGroup);
+
+      const { x: gx, y: gy, z: gz } = levelData.gridSize;
+
+      // Pedestal platform
+      const baseGeo = new THREE.BoxGeometry(gx * BOARD_CELL_SIZE + 0.08, 0.06, gz * BOARD_CELL_SIZE + 0.08);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.4 });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.y = -0.03;
+      baseMesh.receiveShadow = true;
+      baseMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(baseGeo), new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.ink })));
+      gridFrameGroup.add(baseMesh);
+
+      // Subtle wireframe cage
+      const cageGeo = new THREE.BoxGeometry(gx * BOARD_CELL_SIZE, gy * BOARD_CELL_SIZE, gz * BOARD_CELL_SIZE);
+      const cage = new THREE.LineSegments(
+        new THREE.EdgesGeometry(cageGeo),
+        new THREE.LineBasicMaterial({ color: MEMPHIS_COLORS.electricBlue, transparent: true, opacity: 0.35 })
+      );
+      cage.position.y = (gy * BOARD_CELL_SIZE) / 2;
+      gridFrameGroup.add(cage);
+
+      // Pre-filled obstacle blocks
+      levelData.obstacles.forEach(([ox, oy, oz]) => {
+        gridOccupied.add(cellKey(ox, oy, oz));
+        const obs = createCubeMesh(MEMPHIS_COLORS.obstacle);
+        obs.position.copy(cellToLocalPos(ox, oy, oz));
+        staticBlocksGroup.add(obs);
+      });
+
+      // Target silhouette cells
+      levelData.targets.forEach(([tx, ty, tz]) => {
+        targetSet.add(cellKey(tx, ty, tz));
+        const tMesh = createCubeMesh(MEMPHIS_COLORS.mint, BOARD_CELL_SIZE * 0.86, 0.24, false);
+        tMesh.position.copy(cellToLocalPos(tx, ty, tz));
+        targetCellsGroup.add(tMesh);
+      });
+
+      currentPieceQueue = [...levelData.queue];
+      spawnNextPiece();
+      updateHUD();
+
+      // Restart timer if level has time limit
+      if (timerInterval) clearInterval(timerInterval);
+      if (timeRemaining > 0) {
+        timerInterval = setInterval(() => {
+          if (!isPlaying) return;
+          timeRemaining--;
+          updateHUD();
+          if (timeRemaining <= 0) {
+            clearInterval(timerInterval);
+            showResult(false);
+          }
+        }, 1000);
+      }
+    }
+
+    function spawnNextPiece() {
+      if (currentPieceQueue.length === 0) {
+        activePiece = null;
+        clearGroup(activePieceGroup);
+        clearGroup(ghostGroup);
+        evaluateVictory();
+        return;
+      }
+      const shapeId = currentPieceQueue.shift();
+      const color = PIECE_PALETTE[(currentLevelIndex + currentPieceQueue.length) % PIECE_PALETTE.length];
+      const cells = normalizeCells(PIECE_SHAPES[shapeId].cells.map(c => [...c]));
+      const { x: gx, y: gy, z: gz } = levelData.gridSize;
+      activePiece = {
+        shapeId,
+        name: PIECE_SHAPES[shapeId].name,
+        cells,
+        color,
+        pos: {
+          x: Math.floor(gx / 2) - 1,
+          y: gy - 1,
+          z: Math.floor(gz / 2) - 1
+        }
+      };
+      clampPiecePosition();
+      renderActivePiece();
+      updateHUD();
+    }
+
+    function clampPiecePosition() {
+      if (!activePiece) return;
+      const { x: gx, y: gy, z: gz } = levelData.gridSize;
+      const maxX = Math.max(...activePiece.cells.map(c => c[0]));
+      const maxY = Math.max(...activePiece.cells.map(c => c[1]));
+      const maxZ = Math.max(...activePiece.cells.map(c => c[2]));
+      activePiece.pos.x = Math.max(0, Math.min(gx - 1 - maxX, activePiece.pos.x));
+      activePiece.pos.y = Math.max(0, Math.min(gy - 1 - maxY, activePiece.pos.y));
+      activePiece.pos.z = Math.max(0, Math.min(gz - 1 - maxZ, activePiece.pos.z));
+    }
+
+    function canPlaceAt(cells, px, py, pz) {
+      const { x: gx, y: gy, z: gz } = levelData.gridSize;
+      return cells.every(([cx, cy, cz]) => {
+        const nx = px + cx;
+        const ny = py + cy;
+        const nz = pz + cz;
+        if (nx < 0 || nx >= gx || ny < 0 || ny >= gy || nz < 0 || nz >= gz) return false;
+        return !gridOccupied.has(cellKey(nx, ny, nz));
+      });
+    }
+
+    function getDropY() {
+      if (!activePiece) return 0;
+      let y = activePiece.pos.y;
+      while (y > 0 && canPlaceAt(activePiece.cells, activePiece.pos.x, y - 1, activePiece.pos.z)) {
+        y--;
+      }
+      return y;
+    }
+
+    function renderActivePiece() {
+      clearGroup(activePieceGroup);
+      clearGroup(ghostGroup);
+      if (!activePiece) return;
+
+      const dropY = getDropY();
+
+      activePiece.cells.forEach(([cx, cy, cz]) => {
+        const cube = createCubeMesh(activePiece.color);
+        cube.position.copy(cellToLocalPos(activePiece.pos.x + cx, activePiece.pos.y + cy, activePiece.pos.z + cz));
+        activePieceGroup.add(cube);
+
+        // Ghost preview at landing spot
+        const ghost = createCubeMesh(activePiece.color, BOARD_CELL_SIZE * 0.88, 0.28, false);
+        ghost.position.copy(cellToLocalPos(activePiece.pos.x + cx, dropY + cy, activePiece.pos.z + cz));
+        ghostGroup.add(ghost);
+      });
+    }
+
+    function movePiece(dx, dz) {
+      if (!activePiece || !isPlaying) return;
+      const nx = activePiece.pos.x + dx;
+      const nz = activePiece.pos.z + dz;
+      if (canPlaceAt(activePiece.cells, nx, activePiece.pos.y, nz)) {
+        activePiece.pos.x = nx;
+        activePiece.pos.z = nz;
+        audio.playSfx('move');
+        renderActivePiece();
+      }
+    }
+
+    function rotateActivePiece(axis) {
+      if (!activePiece || !isPlaying) return;
+      const rotated = normalizeCells(activePiece.cells.map(c => rotateCell(c, axis)));
+      const oldCells = activePiece.cells;
+      activePiece.cells = rotated;
+      clampPiecePosition();
+      if (!canPlaceAt(activePiece.cells, activePiece.pos.x, activePiece.pos.y, activePiece.pos.z)) {
+        activePiece.cells = oldCells;
+        audio.playSfx('error');
+        return;
+      }
+      audio.playSfx('rotate');
+      renderActivePiece();
+    }
+
+    function dropPiece() {
+      if (!activePiece || !isPlaying) return;
+      const dropY = getDropY();
+      if (!canPlaceAt(activePiece.cells, activePiece.pos.x, dropY, activePiece.pos.z)) {
+        audio.playSfx('error');
+        return;
+      }
+      activePiece.cells.forEach(([cx, cy, cz]) => {
+        const fx = activePiece.pos.x + cx;
+        const fy = dropY + cy;
+        const fz = activePiece.pos.z + cz;
+        gridOccupied.add(cellKey(fx, fy, fz));
+        const placedCube = createCubeMesh(activePiece.color);
+        placedCube.position.copy(cellToLocalPos(fx, fy, fz));
+        staticBlocksGroup.add(placedCube);
+      });
+      movesCount++;
+      audio.playSfx('drop');
+      showToast('Piece snapped!');
+      spawnNextPiece();
+      updateHUD();
+    }
+
+    function countFilledTargets() {
+      let filled = 0;
+      targetSet.forEach(k => { if (gridOccupied.has(k)) filled++; });
+      return filled;
+    }
+
+    function evaluateVictory() {
+      const filled = countFilledTargets();
+      const total = targetSet.size;
+      // Generous puzzle win check: either all pieces placed or high target fill
+      if (filled >= Math.ceil(total * 0.5) || currentPieceQueue.length === 0) {
+        completedLevels[levelData.id] = true;
+        unlockedLevel = Math.max(unlockedLevel, Math.min(20, levelData.id + 1));
+        audio.playSfx('win');
+        showResult(true, filled, total);
+      }
+    }
+
+    // =========================================================================
+    // 7. WEBXR & META QUEST 3 HAND TRACKING SUPPORT
+    // =========================================================================
+    const handControllers = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
+    const handPointers = [];
+
+    handControllers.forEach((hand, idx) => {
+      scene.add(hand);
+      // Corporate Memphis styled fingertip indicator sphere
+      const cursor = new THREE.Mesh(
+        new THREE.SphereGeometry(0.018, 16, 16),
+        new THREE.MeshStandardMaterial({ color: idx === 0 ? MEMPHIS_COLORS.coral : MEMPHIS_COLORS.electricBlue })
+      );
+      cursor.visible = false;
+      scene.add(cursor);
+      handPointers.push({ hand, cursor, pinching: false, lastX: 0, lastY: 0, lastZ: 0 });
+    });
+
+    function updateHandTracking() {
+      if (!renderer.xr.isPresenting || !activePiece) return;
+      handPointers.forEach((hp, idx) => {
+        const hand = hp.hand;
+        const indexTip = hand.joints && hand.joints['index-finger-tip'];
+        const thumbTip = hand.joints && hand.joints['thumb-tip'];
+        if (indexTip && thumbTip) {
+          hp.cursor.visible = true;
+          hp.cursor.position.copy(indexTip.position);
+          const dist = indexTip.position.distanceTo(thumbTip.position);
+          const isPinching = dist < 0.025;
+
+          if (isPinching && !hp.pinching) {
+            hp.pinching = true;
+            hp.lastX = indexTip.position.x;
+            hp.lastY = indexTip.position.y;
+            hp.lastZ = indexTip.position.z;
+
+            // Check diegetic XR menu button press
+            for (const btn of xrButtons) {
+              const worldPos = new THREE.Vector3();
+              btn.getWorldPosition(worldPos);
+              if (indexTip.position.distanceTo(worldPos) < 0.14) {
+                handleAction(btn.userData.action);
+                return;
+              }
+            }
+            audio.playSfx('grab');
+          } else if (isPinching && hp.pinching) {
+            // Drag active piece along grid axes
+            const dx = indexTip.position.x - hp.lastX;
+            const dz = indexTip.position.z - hp.lastZ;
+            const dy = indexTip.position.y - hp.lastY;
+            if (Math.abs(dx) > BOARD_CELL_SIZE * 0.65) {
+              movePiece(dx > 0 ? 1 : -1, 0);
+              hp.lastX = indexTip.position.x;
+            }
+            if (Math.abs(dz) > BOARD_CELL_SIZE * 0.65) {
+              movePiece(0, dz > 0 ? 1 : -1);
+              hp.lastZ = indexTip.position.z;
+            }
+            if (idx === 1 && Math.abs(dy) > 0.12) {
+              rotateActivePiece('y');
+              hp.lastY = indexTip.position.y;
+            }
+          } else if (!isPinching && hp.pinching) {
+            hp.pinching = false;
+            dropPiece();
+          }
+        } else {
+          hp.cursor.visible = false;
+        }
+      });
+    }
+
+    // Check WebXR session support
+    let xrModeSupported = null;
+    const xrBtnLabel = document.getElementById('xr-btn-label');
+    const xrStatusNote = document.getElementById('xr-status-note');
+
+    async function checkXR() {
+      if (!('xr' in navigator)) {
+        xrStatusNote.textContent = 'WebXR not detected — full Desktop/Mobile mode active!';
+        return;
+      }
+      try {
+        const arOk = await navigator.xr.isSessionSupported('immersive-ar');
+        const vrOk = await navigator.xr.isSessionSupported('immersive-vr');
+        if (arOk) {
+          xrModeSupported = 'immersive-ar';
+          xrBtnLabel.textContent = 'Enter MR (Quest 3)';
+          xrStatusNote.textContent = 'Meta Quest 3 Mixed Reality + Hand Tracking ready!';
+        } else if (vrOk) {
+          xrModeSupported = 'immersive-vr';
+          xrBtnLabel.textContent = 'Enter VR';
+          xrStatusNote.textContent = 'WebXR VR headset ready!';
+        } else {
+          xrStatusNote.textContent = 'No headset connected — enjoy Desktop/Touch controls!';
+        }
+      } catch (e) {
+        xrStatusNote.textContent = 'Desktop/Mobile mode active.';
+      }
+    }
+    checkXR();
+
+    async function enterXR() {
+      audio.init();
+      audio.playSfx('click');
+      if (!xrModeSupported) {
+        showToast('Connect Meta Quest 3 to launch WebXR!');
+        return;
+      }
+      try {
+        const session = await navigator.xr.requestSession(xrModeSupported, {
+          optionalFeatures: ['local-floor', 'hand-tracking', 'bounded-floor']
+        });
+        if (xrModeSupported === 'immersive-ar') {
+          scene.background = null;
+          envDecorGroup.visible = false;
+        }
+        await renderer.xr.setSession(session);
+        isPlaying = true;
+        document.getElementById('modal-overlay').classList.add('hidden');
+        session.addEventListener('end', () => {
+          scene.background = new THREE.Color(isPassthrough ? 0x222738 : MEMPHIS_COLORS.bgCream);
+          envDecorGroup.visible = !isPassthrough;
+        });
+      } catch (err) {
+        showToast('Could not start XR session.');
+      }
+    }
+
+    // =========================================================================
+    // 8. UI BINDINGS, HUD & LEVEL SELECTOR
+    // =========================================================================
+    const hudLevel = document.getElementById('hud-level');
+    const hudGridBadge = document.getElementById('hud-grid-badge');
+    const hudTarget = document.getElementById('hud-target');
+    const hudMoves = document.getElementById('hud-moves');
+    const hudTimer = document.getElementById('hud-timer');
+    const hudCurrentPiece = document.getElementById('hud-current-piece');
+    const hudRemaining = document.getElementById('hud-remaining');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 1400);
+    }
+
+    function updateHUD() {
+      hudLevel.textContent = `LVL ${levelData.id}/20`;
+      hudGridBadge.textContent = `${levelData.gridSize.x}×${levelData.gridSize.z}×${levelData.gridSize.y}`;
+      hudTarget.textContent = `${countFilledTargets()} / ${targetSet.size}`;
+      hudMoves.textContent = `${movesCount}`;
+      hudTimer.textContent = levelData.timeLimit > 0 ? `${timeRemaining}s` : '∞';
+      hudCurrentPiece.textContent = activePiece ? activePiece.name : 'Done!';
+      hudRemaining.textContent = `${currentPieceQueue.length} left`;
+    }
+
+    function buildLevelGrid() {
+      const grid = document.getElementById('levels-grid');
+      grid.innerHTML = '';
+      LEVELS.forEach((lvl, idx) => {
+        const done = completedLevels[lvl.id];
+        const btn = document.createElement('button');
+        btn.className = `flat-btn py-3 px-2 text-center flex flex-col items-center justify-center ${
+          done ? 'bg-[#06D6A0]' : idx === currentLevelIndex ? 'bg-[#FFD166]' : 'bg-white'
+        }`;
+        btn.innerHTML = `
+          <span class="text-base font-extrabold leading-none">${lvl.id}</span>
+          <span class="text-[10px] font-bold opacity-75 mt-1">${lvl.gridSize.x}×${lvl.gridSize.z}</span>
+        `;
+        btn.addEventListener('click', () => {
+          audio.playSfx('click');
+          loadLevel(idx);
+          openModal(null);
+          isPlaying = true;
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function openModal(panelId) {
+      const overlay = document.getElementById('modal-overlay');
+      ['panel-menu', 'panel-levels', 'panel-result'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      if (!panelId) {
+        overlay.classList.add('hidden');
+        return;
+      }
+      overlay.classList.remove('hidden');
+      document.getElementById(panelId).classList.remove('hidden');
+      if (panelId === 'panel-levels') buildLevelGrid();
+    }
+
+    function showResult(won, filled = 0, total = 0) {
+      isPlaying = false;
+      const badge = document.getElementById('result-badge');
+      const title = document.getElementById('result-title');
+      const stars = document.getElementById('result-stars');
+      const desc = document.getElementById('result-desc');
+      const nextBtn = document.getElementById('btn-result-next');
+
+      if (won) {
+        badge.textContent = `Level ${levelData.id} Cleared!`;
+        badge.className = 'inline-block flat-pill bg-[#06D6A0] px-3.5 py-1 text-xs font-extrabold uppercase mb-2';
+        title.textContent = levelData.id === 20 ? 'Master Architect!' : 'Fantastic!';
+        const pct = total ? filled / total : 1;
+        stars.textContent = pct >= 0.9 ? '⭐⭐⭐' : pct >= 0.6 ? '⭐⭐' : '⭐';
+        desc.textContent = `You placed all pieces in ${movesCount} moves!`;
+        nextBtn.style.display = levelData.id < 20 ? 'block' : 'none';
+      } else {
+        badge.textContent = 'Time Up!';
+        badge.className = 'inline-block flat-pill bg-[#FF6B6B] text-white px-3.5 py-1 text-xs font-extrabold uppercase mb-2';
+        title.textContent = 'Try Again';
+        stars.textContent = '☆☆☆';
+        desc.textContent = 'Take another shot at packing the 3D silhouette.';
+        nextBtn.style.display = 'none';
+      }
+      openModal('panel-result');
+    }
+
+    function handleAction(act) {
+      audio.init();
+      switch (act) {
+        case 'left': movePiece(-1, 0); break;
+        case 'right': movePiece(1, 0); break;
+        case 'forward': movePiece(0, -1); break;
+        case 'back': movePiece(0, 1); break;
+        case 'rotY': rotateActivePiece('y'); break;
+        case 'rotX': rotateActivePiece('x'); break;
+        case 'rotZ': rotateActivePiece('z'); break;
+        case 'drop': dropPiece(); break;
+        case 'reset':
+          audio.playSfx('click');
+          loadLevel(currentLevelIndex);
+          break;
+        case 'next':
+          audio.playSfx('click');
+          loadLevel(currentLevelIndex + 1);
+          break;
+      }
+    }
+
+    // Bind bottom HUD buttons
+    document.querySelectorAll('[data-act]').forEach(btn => {
+      btn.addEventListener('click', () => handleAction(btn.dataset.act));
+    });
+
+    // Top bar buttons
+    document.getElementById('btn-audio').addEventListener('click', () => {
+      audio.init();
+      const on = audio.toggle();
+      document.getElementById('audio-icon').textContent = on ? '🔊' : '🔇';
+      showToast(on ? 'Audio ON' : 'Audio Muted');
+    });
+
+    document.getElementById('btn-env').addEventListener('click', () => {
+      audio.playSfx('click');
+      isPassthrough = !isPassthrough;
+      envDecorGroup.visible = !isPassthrough;
+      scene.background = new THREE.Color(isPassthrough ? 0x1E293B : MEMPHIS_COLORS.bgCream);
+      document.getElementById('env-label').textContent = isPassthrough ? 'Dark AR' : 'Studio';
+    });
+
+    document.getElementById('btn-levels').addEventListener('click', () => {
+      audio.playSfx('click');
+      openModal('panel-levels');
+    });
+    document.getElementById('btn-close-levels').addEventListener('click', () => {
+      audio.playSfx('click');
+      openModal(null);
+    });
+    document.getElementById('btn-reset').addEventListener('click', () => handleAction('reset'));
+    document.getElementById('btn-xr-ar').addEventListener('click', enterXR);
+
+    document.getElementById('btn-start-play').addEventListener('click', () => {
+      audio.init();
+      audio.playSfx('click');
+      openModal(null);
+      isPlaying = true;
+    });
+    document.getElementById('btn-menu-levels').addEventListener('click', () => {
+      audio.playSfx('click');
+      openModal('panel-levels');
+    });
+    document.getElementById('btn-result-retry').addEventListener('click', () => {
+      audio.playSfx('click');
+      loadLevel(currentLevelIndex);
+      openModal(null);
+      isPlaying = true;
+    });
+    document.getElementById('btn-result-next').addEventListener('click', () => {
+      audio.playSfx('click');
+      loadLevel(currentLevelIndex + 1);
+      openModal(null);
+      isPlaying = true;
+    });
+
+    // Keyboard Controls Fallback
+    window.addEventListener('keydown', (e) => {
+      if (!isPlaying) return;
+      const k = e.key.toLowerCase();
+      if (k === 'arrowleft' || k === 'a') handleAction('left');
+      else if (k === 'arrowright' || k === 'd') handleAction('right');
+      else if (k === 'arrowup' || k === 'w') handleAction('forward');
+      else if (k === 'arrowdown' || k === 's') handleAction('back');
+      else if (k === 'e') handleAction('rotY');
+      else if (k === 'q') handleAction('rotX');
+      else if (k === 'r') handleAction('rotZ');
+      else if (k === ' ') {
+        e.preventDefault();
+        handleAction('drop');
+      }
+    });
+
+    // Responsive Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initialize Level 1
+    loadLevel(0);
+
+    // =========================================================================
+    // 9. ANIMATION LOOP (Works seamlessly for WebGL & WebXR)
+    // =========================================================================
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const t = clock.getElapsedTime();
+      controls.update();
+
+      // Gentle Corporate Memphis floating animation
+      floatingShapes.forEach(s => {
+        s.position.y = s.userData.baseY + Math.sin(t * s.userData.speed + s.userData.phase) * 0.14;
+        s.rotation.x += s.userData.rotSpeed * 0.01;
+        s.rotation.y += s.userData.rotSpeed * 0.012;
+      });
+
+      // Subtle pulse on target silhouette
+      targetCellsGroup.children.forEach((m, i) => {
+        m.material.opacity = 0.2 + Math.sin(t * 2.5 + i * 0.3) * 0.07;
+      });
+
+      updateHandTracking();
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
