@@ -1,1262 +1,302 @@
 <!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>PC Disassembly Lab XR - Claymorphism</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --clay-bg: #eef2ff;
-      --clay-card: #f8f7ff;
-      --clay-purple: #c4b5fd;
-      --clay-mint: #a7f3d0;
-      --clay-peach: #fed7aa;
-      --clay-coral: #fda4af;
-      --clay-sky: #bae6fd;
-      --clay-text: #334155;
-      --clay-shadow-outer: 10px 10px 22px rgba(148, 163, 184, 0.35), -8px -8px 18px rgba(255, 255, 255, 0.92);
-      --clay-shadow-inner: inset 4px 4px 8px rgba(255, 255, 255, 0.8), inset -4px -4px 10px rgba(148, 163, 184, 0.22);
-    }
-
-    * {
-      box-sizing: border-box;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      font-family: 'Nunito', sans-serif;
-      background: #eaf2ff;
-      color: var(--clay-text);
-    }
-
-    #canvas-container {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
-
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      outline: none;
-    }
-
-    /* Claymorphism UI */
-    .clay-panel {
-      background: rgba(248, 247, 255, 0.9);
-      backdrop-filter: blur(12px);
-      border-radius: 28px;
-      border: 2px solid rgba(255, 255, 255, 0.85);
-      box-shadow: var(--clay-shadow-outer), var(--clay-shadow-inner);
-    }
-
-    .clay-btn {
-      border-radius: 20px;
-      border: 2px solid rgba(255, 255, 255, 0.85);
-      box-shadow: 6px 6px 14px rgba(148, 163, 184, 0.35), -4px -4px 10px rgba(255, 255, 255, 0.9), inset 2px 2px 5px rgba(255,255,255,0.7), inset -2px -2px 6px rgba(0,0,0,0.06);
-      transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
-      cursor: pointer;
-      font-weight: 700;
-    }
-
-    .clay-btn:hover:not(:disabled) {
-      transform: translateY(-2px) scale(1.02);
-      filter: brightness(1.03);
-    }
-
-    .clay-btn:active:not(:disabled) {
-      transform: translateY(1px) scale(0.98);
-      box-shadow: 2px 2px 6px rgba(148, 163, 184, 0.3), inset 3px 3px 8px rgba(0,0,0,0.08);
-    }
-
-    .clay-btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    .clay-pill {
-      border-radius: 999px;
-      border: 2px solid rgba(255, 255, 255, 0.9);
-      box-shadow: inset 2px 2px 6px rgba(148, 163, 184, 0.25), inset -2px -2px 6px rgba(255, 255, 255, 0.9);
-    }
-
-    .clay-step {
-      border-radius: 18px;
-      border: 2px solid rgba(255, 255, 255, 0.8);
-      background: rgba(255, 255, 255, 0.65);
-      box-shadow: 4px 4px 10px rgba(148, 163, 184, 0.2), -3px -3px 8px rgba(255, 255, 255, 0.85);
-      transition: all 0.2s ease;
-    }
-
-    .clay-step.active {
-      background: linear-gradient(135deg, #e0e7ff 0%, #f3e8ff 100%);
-      border-color: #a5b4fc;
-      transform: scale(1.015);
-    }
-
-    .clay-step.done {
-      background: linear-gradient(135deg, #dcfce7 0%, #ccfbf1 100%);
-      border-color: #86efac;
-    }
-
-    /* Polaroid Flash */
-    #camera-flash {
-      position: fixed;
-      inset: 0;
-      background: white;
-      opacity: 0;
-      pointer-events: none;
-      z-index: 60;
-      transition: opacity 0.25s ease;
-    }
-
-    /* Custom Scrollbar */
-    .clay-scroll::-webkit-scrollbar {
-      width: 6px;
-    }
-    .clay-scroll::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 999px;
-    }
-
-    @keyframes floatSoft {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-5px); }
-    }
-    .float-soft {
-      animation: floatSoft 3.2s ease-in-out infinite;
-    }
-
-    @keyframes popIn {
-      0% { transform: scale(0.88); opacity: 0; }
-      100% { transform: scale(1); opacity: 1; }
-    }
-    .pop-in {
-      animation: popIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-
-    .ui-layer {
-      position: fixed;
-      z-index: 20;
-      pointer-events: none;
-    }
-    .ui-layer > * {
-      pointer-events: auto;
-    }
-  </style>
-</head>
-<body>
-
-  <!-- Contenedor 3D WebGL / WebXR -->
-  <div id="canvas-container"></div>
-
-  <!-- Flash de Cámara Polaroid -->
-  <div id="camera-flash"></div>
-
-  <!-- HUD Superior -->
-  <div class="ui-layer top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
-    <!-- Título & Progreso -->
-    <div class="clay-panel px-4 py-2.5 flex items-center gap-3">
-      <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-xl shadow-inner" style="background: linear-gradient(135deg, #c4b5fd, #93c5fd);">
-        🖥️
-      </div>
-      <div>
-        <h1 class="text-sm sm:text-base font-extrabold text-slate-700 leading-tight">PC Disassembly Lab XR</h1>
-        <div class="flex items-center gap-2 mt-0.5">
-          <div class="w-24 sm:w-32 h-2.5 clay-pill bg-slate-200/70 overflow-hidden">
-            <div id="progress-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background: linear-gradient(90deg, #86efac, #67e8f9, #a5b4fc);"></div>
-          </div>
-          <span id="progress-text" class="text-xs font-bold text-slate-600">0%</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Puntuación & Botones Principales -->
-    <div class="flex items-center gap-2 flex-wrap">
-      <div class="clay-panel px-3.5 py-2 flex items-center gap-2">
-        <span class="text-sm">🛡️</span>
-        <span class="text-xs font-bold text-slate-500 hidden sm:inline">Seguridad:</span>
-        <span id="score-text" class="text-sm font-extrabold text-emerald-600">100 pts</span>
-      </div>
-
-      <button id="btn-toggle-menu" class="clay-btn px-3.5 py-2 text-xs sm:text-sm text-slate-700" style="background: linear-gradient(135deg, #fef3c7, #fde68a);">
-        📋 Guía
-      </button>
-
-      <button id="btn-reset" class="clay-btn px-3.5 py-2 text-xs sm:text-sm text-slate-700" style="background: linear-gradient(135deg, #ffe4e6, #fecdd3);">
-        🔄 Reiniciar
-      </button>
-
-      <button id="btn-vr" class="clay-btn px-4 py-2 text-xs sm:text-sm text-white" style="background: linear-gradient(135deg, #6366f1, #8b5cf6);">
-        🥽 Entrar en VR (Meta Quest 3)
-      </button>
-    </div>
-  </div>
-
-  <!-- Panel Lateral Educativo (Menú de 5 Pasos) -->
-  <aside id="side-panel" class="ui-layer top-20 left-3 bottom-3 w-72 sm:w-80 flex flex-col gap-3 transition-transform duration-300">
-    <div class="clay-panel p-4 flex-1 flex flex-col overflow-hidden">
-      <div class="flex items-center justify-between mb-2">
-        <h2 class="text-sm font-extrabold text-slate-700">🧭 Flujo Educativo (5 Pasos)</h2>
-        <span id="step-badge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Paso 1 / 5</span>
-      </div>
-
-      <!-- Lista de Pasos -->
-      <div id="steps-list" class="flex-1 overflow-y-auto clay-scroll pr-1 space-y-2.5">
-        <!-- Se llena dinámicamente con JS -->
-      </div>
-
-      <!-- Acción Rápida Contextual / Herramienta Activa -->
-      <div class="mt-3 pt-3 border-t border-slate-200/80">
-        <div class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wide mb-1.5">Acción rápida / Herramienta</div>
-        <div id="context-actions" class="grid grid-cols-2 gap-2">
-          <!-- Botones contextuales dinámicos -->
-        </div>
-      </div>
-
-      <!-- Mini Polaroid si se tomó foto -->
-      <div id="polaroid-preview" class="hidden mt-3 p-2 bg-white rounded-2xl shadow-md border-2 border-slate-100 rotate-1 pop-in">
-        <div class="w-full h-16 rounded-xl flex items-center justify-center text-2xl" style="background: linear-gradient(135deg, #dbeafe, #e9d5ff);">
-          📸 🔌 🧵
-        </div>
-        <p class="text-[10px] font-bold text-center text-slate-500 mt-1">Foto de cables guardada ✓</p>
-      </div>
-    </div>
-  </aside>
-
-  <!-- Toast / Alerta Educativa Flotante -->
-  <div id="toast-container" class="ui-layer bottom-4 left-1/2 -translate-x-1/2 w-[92%] max-w-lg flex flex-col items-center gap-2 pointer-events-none">
-    <div id="toast-box" class="hidden clay-panel px-5 py-3 text-center pop-in pointer-events-auto" style="background: rgba(255, 251, 235, 0.96);">
-      <div id="toast-title" class="text-xs font-extrabold text-amber-700 uppercase tracking-wide mb-0.5">Aviso educativo</div>
-      <div id="toast-msg" class="text-xs sm:text-sm font-bold text-slate-700"></div>
-    </div>
-
-    <!-- Barra de ayuda rápida de controles -->
-    <div class="clay-panel px-4 py-1.5 text-[11px] font-bold text-slate-600 flex items-center gap-3 flex-wrap justify-center">
-      <span>🖱️ Clic en piezas para interactuar</span>
-      <span>•</span>
-      <span>🔄 Arrastrar para rotar cámara</span>
-      <span>•</span>
-      <span>🔍 Rueda para zoom</span>
-      <span>•</span>
-      <span id="vr-status-pill" class="text-indigo-600">✋ Guantes virtuales activos</span>
-    </div>
-  </div>
-
-  <!-- Modal de Nota de Pasta Térmica / Cuidado de Bordes -->
-  <div id="edu-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/25 backdrop-blur-sm">
-    <div class="clay-panel max-w-md w-full p-6 pop-in text-center">
-      <div id="edu-modal-icon" class="text-4xl mb-2 float-soft">🧊</div>
-      <h3 id="edu-modal-title" class="text-lg font-extrabold text-slate-800 mb-2">Cuidado de la pasta térmica</h3>
-      <p id="edu-modal-body" class="text-sm font-semibold text-slate-600 leading-relaxed mb-4"></p>
-      <button id="edu-modal-close" class="clay-btn px-6 py-2.5 text-sm text-white" style="background: linear-gradient(135deg, #34d399, #10b981);">
-        ¡Entendido!
-      </button>
-    </div>
-  </div>
-
-  <!-- Pantalla de Celebración Final -->
-  <div id="celebration-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-sm">
-    <div class="clay-panel max-w-lg w-full p-7 pop-in text-center">
-      <div class="text-5xl mb-2 float-soft">🎉🛠️✨</div>
-      <h2 class="text-2xl font-extrabold text-slate-800 mb-1">¡Desarmado Completado!</h2>
-      <p class="text-sm font-bold text-slate-500 mb-4">Completaste los 5 pasos de seguridad y precisión en PC Disassembly Lab XR.</p>
-
-      <div class="grid grid-cols-2 gap-3 mb-5 text-left">
-        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
-          <div class="text-[11px] font-bold text-emerald-600 uppercase">Puntuación final</div>
-          <div id="final-score" class="text-xl font-extrabold text-emerald-700">100 pts</div>
-        </div>
-        <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200">
-          <div class="text-[11px] font-bold text-indigo-600 uppercase">Estado</div>
-          <div class="text-base font-extrabold text-indigo-700">Técnico Certificado</div>
-        </div>
-      </div>
-
-      <div class="text-xs font-semibold text-slate-600 bg-white/70 rounded-2xl p-3 mb-5 text-left space-y-1">
-        <div>✅ Desconectaste corriente, periféricos y descargaste estática.</div>
-        <div>✅ Usaste herramientas adecuadas y limpiaste el polvo.</div>
-        <div>✅ Documentaste cables y organizaste tornillos por longitud.</div>
-        <div>✅ Retiraste componentes en orden sin forzar seguros.</div>
-        <div>✅ Sujetaste piezas por los bordes y cuidaste la pasta térmica.</div>
-      </div>
-
-      <div class="flex items-center justify-center gap-3">
-        <button id="btn-explore-free" class="clay-btn px-5 py-2.5 text-sm text-slate-700" style="background: linear-gradient(135deg, #e0e7ff, #c7d2fe);">
-          👀 Explorar libremente
-        </button>
-        <button id="btn-replay" class="clay-btn px-5 py-2.5 text-sm text-white" style="background: linear-gradient(135deg, #8b5cf6, #6366f1);">
-          🔁 Repetir práctica
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Three.js & Controles -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-
-  <script>
-    // =========================================================================
-    // CONFIGURACIÓN GENERAL Y ESTADO EDUCATIVO
-    // =========================================================================
-    const state = {
-      step: 1,
-      score: 100,
-      tool: null, // 'screwdriver' | 'precision' | 'spudger' | 'air'
-      powerOff: false,
-      powerCordOut: false,
-      hdmiOut: false,
-      ethernetOut: false,
-      usbOut: false,
-      staticDischarged: false,
-      dustCleaned: false,
-      photoTaken: false,
-      screwsSorted: {
-        sidePanel: false,
-        gpu: false,
-        ssd: false,
-        mobo: false
-      },
-      sidePanelOpen: false,
-      cablesDisconnected: {
-        atx24: false,
-        sata: false,
-        pcie: false
-      },
-      ramLatchesOpen: false,
-      removed: {
-        ssd: false,
-        gpu: false,
-        cooler: false,
-        ram1: false,
-        ram2: false,
-        mobo: false
-      },
-      completed: false
-    };
-
-    const stepsData = [
-      {
-        id: 1,
-        title: "1. Desconecta y descarga energía",
-        desc: "Apaga la fuente, retira cable de corriente y periféricos, y toca la pulsera/chasis antiestático."
-      },
-      {
-        id: 2,
-        title: "2. Espacio limpio y herramientas",
-        desc: "Usa el aire comprimido/brocha para limpiar el polvo y selecciona tus herramientas adecuadas."
-      },
-      {
-        id: 3,
-        title: "3. Documenta cables y tornillos",
-        desc: "Toma una foto de referencia de los cables y separa los tornillos en la bandeja magnética."
-      },
-      {
-        id: 4,
-        title: "4. Retira componentes en orden",
-        desc: "Abre tapa, suelta seguros de cables, saca SSD y GPU, luego disipador/RAM y al final placa madre."
-      },
-      {
-        id: 5,
-        title: "5. Manipula por los bordes",
-        desc: "Cuida pines, circuitos y revisa la pasta térmica del CPU al retirar el disipador."
-      }
-    ];
-
-    // Referencias DOM
-    const stepsListEl = document.getElementById("steps-list");
-    const contextActionsEl = document.getElementById("context-actions");
-    const progressBarEl = document.getElementById("progress-bar");
-    const progressTextEl = document.getElementById("progress-text");
-    const scoreTextEl = document.getElementById("score-text");
-    const stepBadgeEl = document.getElementById("step-badge");
-    const toastBoxEl = document.getElementById("toast-box");
-    const toastTitleEl = document.getElementById("toast-title");
-    const toastMsgEl = document.getElementById("toast-msg");
-    const polaroidEl = document.getElementById("polaroid-preview");
-    const flashEl = document.getElementById("camera-flash");
-    const sidePanelEl = document.getElementById("side-panel");
-
-    let toastTimer = null;
-    function showToast(title, msg, isError = false) {
-      toastTitleEl.textContent = title;
-      toastTitleEl.className = isError
-        ? "text-xs font-extrabold text-rose-600 uppercase tracking-wide mb-0.5"
-        : "text-xs font-extrabold text-emerald-700 uppercase tracking-wide mb-0.5";
-      toastMsgEl.textContent = msg;
-      toastBoxEl.style.background = isError
-        ? "rgba(255, 241, 242, 0.96)"
-        : "rgba(236, 253, 245, 0.96)";
-      toastBoxEl.classList.remove("hidden");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        toastBoxEl.classList.add("hidden");
-      }, 4200);
-    }
-
-    function showEduModal(icon, title, body) {
-      document.getElementById("edu-modal-icon").textContent = icon;
-      document.getElementById("edu-modal-title").textContent = title;
-      document.getElementById("edu-modal-body").textContent = body;
-      document.getElementById("edu-modal").classList.remove("hidden");
-    }
-
-    document.getElementById("edu-modal-close").addEventListener("click", () => {
-      document.getElementById("edu-modal").classList.add("hidden");
-    });
-
-    function penalize(msg) {
-      state.score = Math.max(40, state.score - 5);
-      scoreTextEl.textContent = `${state.score} pts`;
-      showToast("⚠️ ¡Espera! Revisa el orden", msg, true);
-    }
-
-    function reward(msg) {
-      showToast("✅ Excelente", msg, false);
-    }
-
-    // =========================================================================
-    // MOTOR THREE.JS + WEBXR (META QUEST 3)
-    // =========================================================================
-    const container = document.getElementById("canvas-container");
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xedf4ff);
-    scene.fog = new THREE.Fog(0xedf4ff, 7, 16);
-
-    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.05, 30);
-    camera.position.set(1.65, 1.55, 2.05);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.xr.enabled = true;
-    container.appendChild(renderer.domElement);
-
-    const controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.92, 0);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.maxPolarAngle = Math.PI * 0.49;
-    controls.minDistance = 0.65;
-    controls.maxDistance = 4.5;
-    controls.update();
-
-    // Iluminación de estudio suave (Claymorphism)
-    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0xdbeafe, 0.95);
-    hemiLight.position.set(0, 6, 0);
-    scene.add(hemiLight);
-
-    const dirLight = new THREE.DirectionalLight(0xfffaf0, 0.85);
-    dirLight.position.set(3.2, 5.2, 3.4);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 2048;
-    dirLight.shadow.mapSize.height = 2048;
-    dirLight.shadow.camera.near = 0.5;
-    dirLight.shadow.camera.far = 14;
-    dirLight.shadow.camera.left = -3.2;
-    dirLight.shadow.camera.right = 3.2;
-    dirLight.shadow.camera.top = 3.2;
-    dirLight.shadow.camera.bottom = -3.2;
-    dirLight.shadow.bias = -0.0005;
-    scene.add(dirLight);
-
-    const fillLight = new THREE.DirectionalLight(0xe0e7ff, 0.45);
-    fillLight.position.set(-3, 2.5, -2.5);
-    scene.add(fillLight);
-
-    // Helper para materiales Claymorphism mate
-    function clayMat(color, opts = {}) {
-      return new THREE.MeshStandardMaterial({
-        color,
-        roughness: opts.roughness !== undefined ? opts.roughness : 0.84,
-        metalness: opts.metalness !== undefined ? opts.metalness : 0.06,
-        transparent: opts.transparent || false,
-        opacity: opts.opacity !== undefined ? opts.opacity : 1.0,
-        emissive: opts.emissive || 0x000000,
-        emissiveIntensity: opts.emissiveIntensity || 0
-      });
-    }
-
-    // Helper para cajas con bordes suaves redondeados (estética arcilla)
-    function createRoundedBox(w, h, d, radius = 0.02, mat) {
-      const geo = new THREE.BoxGeometry(w, h, d, 3, 3, 3);
-      const pos = geo.attributes.position;
-      const v = new THREE.Vector3();
-      const hw = Math.max(0.001, w / 2 - radius);
-      const hh = Math.max(0.001, h / 2 - radius);
-      const hd = Math.max(0.001, d / 2 - radius);
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i);
-        const cx = Math.max(-hw, Math.min(hw, v.x));
-        const cy = Math.max(-hh, Math.min(hh, v.y));
-        const cz = Math.max(-hd, Math.min(hd, v.z));
-        const dir = new THREE.Vector3(v.x - cx, v.y - cy, v.z - cz);
-        if (dir.lengthSq() > 0.000001) {
-          dir.normalize().multiplyScalar(radius);
-          pos.setXYZ(i, cx + dir.x, cy + dir.y, cz + dir.z);
-        }
-      }
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      return mesh;
-    }
-
-    // =========================================================================
-    // ENTORNO DE TALLER Y MESA PASTEL
-    // =========================================================================
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(9, 48),
-      clayMat(0xe2e8f0, { roughness: 0.92 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    // Mesa madera pastel cálida
-    const deskGroup = new THREE.Group();
-    const deskTop = createRoundedBox(2.4, 0.09, 1.35, 0.03, clayMat(0xf5d6b8));
-    deskTop.position.set(0, 0.72, 0);
-    deskGroup.add(deskTop);
-
-    // Tapete antiestático pastel sobre la mesa
-    const antiStaticMat = createRoundedBox(1.5, 0.012, 0.95, 0.01, clayMat(0xdbeafe, { roughness: 0.9 }));
-    antiStaticMat.position.set(-0.08, 0.77, 0);
-    deskGroup.add(antiStaticMat);
-
-    // Patas de mesa
-    const legGeo = new THREE.CylinderGeometry(0.045, 0.04, 0.72, 16);
-    const legMat = clayMat(0xe9d5c0);
-    [[-1.02, -0.5], [1.02, -0.5], [-1.02, 0.5], [1.02, 0.5]].forEach(([x, z]) => {
-      const leg = new THREE.Mesh(legGeo, legMat);
-      leg.position.set(x, 0.36, z);
-      leg.castShadow = true;
-      leg.receiveShadow = true;
-      deskGroup.add(leg);
-    });
-    scene.add(deskGroup);
-
-    // =========================================================================
-    // OBJETOS INTERACTIVOS
-    // =========================================================================
-    const interactables = [];
-    function registerInteractable(meshOrGroup, id, label, action) {
-      meshOrGroup.traverse((child) => {
-        if (child.isMesh) {
-          child.userData.interactId = id;
-          child.userData.interactLabel = label;
-          child.userData.onInteract = action;
-          interactables.push(child);
-        }
-      });
-    }
-
-    // Animaciones suaves por objetivo
-    const animTargets = new Map();
-    function tweenTo(obj, pos, rot) {
-      animTargets.set(obj.uuid, {
-        obj,
-        pos: pos ? pos.clone() : null,
-        rot: rot ? rot.clone() : null
-      });
-    }
-
-    // =========================================================================
-    // GABINETE PC CLAYMORPHISM Y COMPONENTES
-    // =========================================================================
-    const pcGroup = new THREE.Group();
-    pcGroup.position.set(-0.15, 0.78, -0.05);
-    scene.add(pcGroup);
-
-    const caseColor = 0xe9e4f5; // Crema/lavanda suave
-    const caseW = 0.62, caseH = 0.56, caseD = 0.28;
-
-    // Base, techo, frontal, trasero y panel derecho del chasis
-    const caseBottom = createRoundedBox(caseW, 0.03, caseD, 0.012, clayMat(caseColor));
-    caseBottom.position.set(0, 0.015, 0);
-    pcGroup.add(caseBottom);
-
-    const caseTop = createRoundedBox(caseW, 0.03, caseD, 0.012, clayMat(caseColor));
-    caseTop.position.set(0, caseH - 0.015, 0);
-    pcGroup.add(caseTop);
-
-    const caseFront = createRoundedBox(0.035, caseH, caseD, 0.012, clayMat(0xdcd3f2));
-    caseFront.position.set(caseW / 2 - 0.017, caseH / 2, 0);
-    pcGroup.add(caseFront);
-
-    const caseBack = createRoundedBox(0.03, caseH, caseD, 0.01, clayMat(0xd8d2e8));
-    caseBack.position.set(-caseW / 2 + 0.015, caseH / 2, 0);
-    pcGroup.add(caseBack);
-
-    const caseRightWall = createRoundedBox(caseW, caseH, 0.025, 0.01, clayMat(caseColor));
-    caseRightWall.position.set(0, caseH / 2, -caseD / 2 + 0.012);
-    pcGroup.add(caseRightWall);
-
-    // Tapa lateral izquierda (desmontable)
-    const sidePanel = createRoundedBox(caseW - 0.02, caseH - 0.02, 0.022, 0.012, clayMat(0xc7d2fe, { transparent: true, opacity: 0.72 }));
-    sidePanel.position.set(0, caseH / 2, caseD / 2 - 0.011);
-    const sidePanelHome = sidePanel.position.clone();
-    pcGroup.add(sidePanel);
-    registerInteractable(sidePanel, "sidePanel", "Tapa lateral", () => handleSidePanel());
-
-    // Interruptor trasero de la fuente
-    const psuSwitch = createRoundedBox(0.035, 0.045, 0.05, 0.008, clayMat(0xfda4af));
-    psuSwitch.position.set(-caseW / 2 - 0.012, 0.09, 0.04);
-    pcGroup.add(psuSwitch);
-    registerInteractable(psuSwitch, "psuSwitch", "Interruptor de fuente", () => handlePowerSwitch());
-
-    // Fuente de poder (PSU) interna
-    const psuBox = createRoundedBox(0.16, 0.11, 0.21, 0.015, clayMat(0x94a3b8));
-    psuBox.position.set(-0.2, 0.085, 0);
-    pcGroup.add(psuBox);
-
-    // Cables traseros externos (Corriente, HDMI, Ethernet, USB)
-    const cordPower = createRoundedBox(0.18, 0.032, 0.032, 0.01, clayMat(0x64748b));
-    cordPower.position.set(-caseW / 2 - 0.09, 0.09, -0.04);
-    const cordPowerHome = cordPower.position.clone();
-    pcGroup.add(cordPower);
-    registerInteractable(cordPower, "cordPower", "Cable de corriente", () => handleExternalCord("power"));
-
-    const cordHDMI = createRoundedBox(0.16, 0.024, 0.038, 0.008, clayMat(0x7dd3fc));
-    cordHDMI.position.set(-caseW / 2 - 0.08, 0.24, -0.02);
-    const cordHDMIHome = cordHDMI.position.clone();
-    pcGroup.add(cordHDMI);
-    registerInteractable(cordHDMI, "cordHDMI", "Cable HDMI", () => handleExternalCord("hdmi"));
-
-    const cordEth = createRoundedBox(0.16, 0.024, 0.028, 0.008, clayMat(0xfde047));
-    cordEth.position.set(-caseW / 2 - 0.08, 0.34, 0.03);
-    const cordEthHome = cordEth.position.clone();
-    pcGroup.add(cordEth);
-    registerInteractable(cordEth, "cordEth", "Cable Ethernet", () => handleExternalCord("ethernet"));
-
-    const cordUSB = createRoundedBox(0.16, 0.022, 0.03, 0.008, clayMat(0xc4b5fd));
-    cordUSB.position.set(-caseW / 2 - 0.08, 0.41, -0.04);
-    const cordUSBHome = cordUSB.position.clone();
-    pcGroup.add(cordUSB);
-    registerInteractable(cordUSB, "cordUSB", "Teclado / Mouse USB", () => handleExternalCord("usb"));
-
-    // Placa madre (Motherboard) - verde salvia mate
-    const moboGroup = new THREE.Group();
-    moboGroup.position.set(-0.04, 0.32, -0.095);
-    const moboBoard = createRoundedBox(0.36, 0.36, 0.02, 0.012, clayMat(0xa7c4a0));
-    moboGroup.add(moboBoard);
-
-    // Socket CPU + CPU + Pasta térmica (visible al retirar disipador)
-    const cpuChip = createRoundedBox(0.085, 0.085, 0.018, 0.006, clayMat(0xcbd5e1));
-    cpuChip.position.set(-0.04, 0.07, 0.014);
-    moboGroup.add(cpuChip);
-
-    const thermalPaste = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.028, 0.031, 0.008, 24),
-      clayMat(0x94a3b8, { roughness: 0.35, metalness: 0.2 })
-    );
-    thermalPaste.rotation.x = Math.PI / 2;
-    thermalPaste.position.set(-0.04, 0.07, 0.024);
-    moboGroup.add(thermalPaste);
-
-    const moboHome = moboGroup.position.clone();
-    pcGroup.add(moboGroup);
-    registerInteractable(moboGroup, "mobo", "Placa Madre", () => handleMobo());
-
-    // Disipador CPU - gris nube
-    const coolerGroup = new THREE.Group();
-    coolerGroup.position.set(-0.08, 0.39, -0.02);
-    const coolerBlock = createRoundedBox(0.11, 0.11, 0.09, 0.018, clayMat(0xdbe4ee));
-    coolerGroup.add(coolerBlock);
-    const coolerFan = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.042, 0.042, 0.015, 24),
-      clayMat(0x94a3b8)
-    );
-    coolerFan.rotation.x = Math.PI / 2;
-    coolerFan.position.set(0, 0, 0.046);
-    coolerGroup.add(coolerFan);
-    const coolerHome = coolerGroup.position.clone();
-    pcGroup.add(coolerGroup);
-    registerInteractable(coolerGroup, "cooler", "Disipador CPU", () => handleCooler());
-
-    // Módulos de RAM - rosa coral
-    const ram1 = createRoundedBox(0.018, 0.13, 0.042, 0.006, clayMat(0xfda4af));
-    ram1.position.set(0.04, 0.39, -0.06);
-    const ram1Home = ram1.position.clone();
-    pcGroup.add(ram1);
-    registerInteractable(ram1, "ram1", "Módulo RAM 1", () => handleRAM(1));
-
-    const ram2 = createRoundedBox(0.018, 0.13, 0.042, 0.006, clayMat(0xfb7185));
-    ram2.position.set(0.072, 0.39, -0.06);
-    const ram2Home = ram2.position.clone();
-    pcGroup.add(ram2);
-    registerInteractable(ram2, "ram2", "Módulo RAM 2", () => handleRAM(2));
-
-    // Tarjeta gráfica (GPU) - azul cielo / menta
-    const gpuGroup = new THREE.Group();
-    gpuGroup.position.set(-0.02, 0.24, -0.02);
-    const gpuBody = createRoundedBox(0.28, 0.055, 0.115, 0.014, clayMat(0x7dd3fc));
-    gpuGroup.add(gpuBody);
-    const gpuAccent = createRoundedBox(0.26, 0.014, 0.015, 0.005, clayMat(0x6ee7b7));
-    gpuAccent.position.set(0, 0.015, 0.058);
-    gpuGroup.add(gpuAccent);
-    const gpuHome = gpuGroup.position.clone();
-    pcGroup.add(gpuGroup);
-    registerInteractable(gpuGroup, "gpu", "Tarjeta Gráfica (GPU)", () => handleGPU());
-
-    // Unidad SSD - menta suave
-    const ssdMesh = createRoundedBox(0.11, 0.022, 0.075, 0.008, clayMat(0x6ee7b7));
-    ssdMesh.position.set(0.21, 0.14, -0.02);
-    const ssdHome = ssdMesh.position.clone();
-    pcGroup.add(ssdMesh);
-    registerInteractable(ssdMesh, "ssd", "Unidad SSD", () => handleSSD());
-
-    // Cables internos (amarillo mantequilla)
-    const cableATX24 = createRoundedBox(0.09, 0.03, 0.035, 0.01, clayMat(0xfef08a));
-    cableATX24.position.set(0.12, 0.34, -0.05);
-    const cableATX24Home = cableATX24.position.clone();
-    pcGroup.add(cableATX24);
-    registerInteractable(cableATX24, "atx24", "Cable ATX 24 pines", () => handleInternalCable("atx24"));
-
-    const cableSATA = createRoundedBox(0.09, 0.02, 0.022, 0.007, clayMat(0xfde047));
-    cableSATA.position.set(0.17, 0.19, -0.05);
-    const cableSATAHome = cableSATA.position.clone();
-    pcGroup.add(cableSATA);
-    registerInteractable(cableSATA, "sata", "Cable SATA", () => handleInternalCable("sata"));
-
-    const cablePCIe = createRoundedBox(0.075, 0.022, 0.028, 0.008, clayMat(0xfacc15));
-    cablePCIe.position.set(-0.1, 0.19, 0.02);
-    const cablePCIeHome = cablePCIe.position.clone();
-    pcGroup.add(cablePCIe);
-    registerInteractable(cablePCIe, "pcie", "Cable PCIe GPU", () => handleInternalCable("pcie"));
-
-    // =========================================================================
-    // HERRAMIENTAS CLAYMORPHISM Y BANDEJA MAGNÉTICA SOBRE LA MESA
-    // =========================================================================
-    // Pulsera / Estación antiestática
-    const esdStation = new THREE.Group();
-    esdStation.position.set(-0.72, 0.785, 0.25);
-    const esdBand = new THREE.Mesh(
-      new THREE.TorusGeometry(0.065, 0.016, 12, 24),
-      clayMat(0x86efac)
-    );
-    esdBand.rotation.x = Math.PI / 2;
-    esdStation.add(esdBand);
-    scene.add(esdStation);
-    registerInteractable(esdStation, "esd", "Pulsera Antiestática", () => handleESD());
-
-    // Bandeja magnética terracota suave
-    const trayGroup = new THREE.Group();
-    trayGroup.position.set(0.55, 0.785, 0.25);
-    const trayBase = createRoundedBox(0.28, 0.032, 0.2, 0.012, clayMat(0xfdba74));
-    trayGroup.add(trayBase);
-    // Compartimentos de colores
-    const compColors = [0xc7d2fe, 0x7dd3fc, 0x6ee7b7, 0xfda4af];
-    compColors.forEach((c, idx) => {
-      const x = (idx % 2 === 0 ? -0.06 : 0.06);
-      const z = (idx < 2 ? -0.04 : 0.04);
-      const comp = createRoundedBox(0.11, 0.014, 0.075, 0.005, clayMat(c));
-      comp.position.set(x, 0.018, z);
-      trayGroup.add(comp);
-    });
-    scene.add(trayGroup);
-    registerInteractable(trayGroup, "tray", "Bandeja magnética de tornillos", () => handleTraySort());
-
-    // Herramientas sobre la mesa
-    const toolAir = new THREE.Group();
-    toolAir.position.set(0.45, 0.87, -0.25);
-    const canBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.19, 20), clayMat(0xbae6fd));
-    canBody.castShadow = true;
-    toolAir.add(canBody);
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.09, 8), clayMat(0xfda4af));
-    nozzle.rotation.z = Math.PI / 2;
-    nozzle.position.set(-0.06, 0.085, 0);
-    toolAir.add(nozzle);
-    scene.add(toolAir);
-    registerInteractable(toolAir, "air", "Aire comprimido", () => handleCleanDust());
-
-    const toolScrew = new THREE.Group();
-    toolScrew.position.set(0.65, 0.79, -0.18);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.02, 0.11, 16), clayMat(0xc4b5fd));
-    handle.rotation.z = Math.PI / 2;
-    handle.castShadow = true;
-    toolScrew.add(handle);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.12, 10), clayMat(0xcbd5e1));
-    shaft.rotation.z = Math.PI / 2;
-    shaft.position.set(-0.11, 0, 0);
-    toolScrew.add(shaft);
-    scene.add(toolScrew);
-    registerInteractable(toolScrew, "screwdriver", "Destornillador principal", () => {
-      state.tool = "screwdriver";
-      reward("Destornillador seleccionado. Listo para retirar tornillos sin dañar roscas.");
-      renderUI();
-    });
-
-    // =========================================================================
-    // PARTÍCULAS (DESCARGA ESTÁTICA Y AIRE COMPRIMIDO)
-    // =========================================================================
-    const particles = [];
-    function spawnParticles(origin, color, count = 22) {
-      const geo = new THREE.SphereGeometry(0.012, 8, 8);
-      const mat = clayMat(color, { emissive: color, emissiveIntensity: 0.6 });
-      for (let i = 0; i < count; i++) {
-        const p = new THREE.Mesh(geo, mat);
-        p.position.copy(origin);
-        p.userData.vel = new THREE.Vector3(
-          (Math.random() - 0.5) * 0.9,
-          Math.random() * 0.8 + 0.15,
-          (Math.random() - 0.5) * 0.9
-        );
-        p.userData.life = 0.8 + Math.random() * 0.4;
-        scene.add(p);
-        particles.push(p);
-      }
-    }
-
-    // =========================================================================
-    // GUANTES DE TÉCNICO CLAYMORPHISM (WEBXR HAND TRACKING + ESCRITORIO)
-    // =========================================================================
-    const hand0 = renderer.xr.getHand(0);
-    const hand1 = renderer.xr.getHand(1);
-    scene.add(hand0);
-    scene.add(hand1);
-
-    const xrJointMeshes = new Map();
-    const gloveMat = clayMat(0x6366f1, { roughness: 0.65, metalness: 0.08 });
-    const tipMat = clayMat(0xa5b4fc, { roughness: 0.5 });
-
-    function updateXRHand(hand) {
-      if (!hand || !hand.joints) return;
-      for (const jointName in hand.joints) {
-        const joint = hand.joints[jointName];
-        if (!joint || !joint.visible) continue;
-        const key = `${hand.uuid}-${jointName}`;
-        let mesh = xrJointMeshes.get(key);
-        if (!mesh) {
-          const isTip = jointName.includes("tip");
-          mesh = new THREE.Mesh(
-            new THREE.SphereGeometry(isTip ? 0.011 : 0.0085, 10, 10),
-            isTip ? tipMat : gloveMat
-          );
-          scene.add(mesh);
-          xrJointMeshes.set(key, mesh);
-        }
-        mesh.position.copy(joint.position);
-      }
-    }
-
-    // Guantes virtuales sutiles en modo escritorio
-    const deskHand = new THREE.Group();
-    const palm = createRoundedBox(0.08, 0.03, 0.09, 0.012, clayMat(0x6366f1, { roughness: 0.68 }));
-    deskHand.add(palm);
-    for (let i = 0; i < 4; i++) {
-      const f = createRoundedBox(0.016, 0.018, 0.045, 0.007, clayMat(0xa5b4fc));
-      f.position.set(-0.028 + i * 0.019, 0, -0.06);
-      deskHand.add(f);
-    }
-    deskHand.position.set(0.3, 1.05, 0.7);
-    scene.add(deskHand);
-
-    // =========================================================================
-    // LÓGICA DE INTERACCIÓN EDUCATIVA (5 PASOS)
-    // =========================================================================
-    function handlePowerSwitch() {
-      if (state.powerOff) return;
-      state.powerOff = true;
-      psuSwitch.material.color.setHex(0x86efac);
-      reward("Fuente de poder apagada correctamente.");
-      checkProgress();
-    }
-
-    function handleExternalCord(type) {
-      if (!state.powerOff) {
-        penalize("Primero apaga el interruptor trasero de la fuente de poder antes de desconectar cables.");
-        return;
-      }
-      if (type === "power" && !state.powerCordOut) {
-        state.powerCordOut = true;
-        tweenTo(cordPower, new THREE.Vector3(cordPowerHome.x - 0.14, cordPowerHome.y, cordPowerHome.z));
-        reward("Cable de corriente desenchufado.");
-      } else if (type === "hdmi" && !state.hdmiOut) {
-        state.hdmiOut = true;
-        tweenTo(cordHDMI, new THREE.Vector3(cordHDMIHome.x - 0.14, cordHDMIHome.y, cordHDMIHome.z));
-        reward("Cable de video HDMI retirado.");
-      } else if (type === "ethernet" && !state.ethernetOut) {
-        state.ethernetOut = true;
-        tweenTo(cordEth, new THREE.Vector3(cordEthHome.x - 0.14, cordEthHome.y, cordEthHome.z));
-        reward("Cable de red Ethernet desconectado.");
-      } else if (type === "usb" && !state.usbOut) {
-        state.usbOut = true;
-        tweenTo(cordUSB, new THREE.Vector3(cordUSBHome.x - 0.14, cordUSBHome.y, cordUSBHome.z));
-        reward("Periféricos USB (teclado y mouse) desconectados.");
-      }
-      checkProgress();
-    }
-
-    function handleESD() {
-      if (!state.powerCordOut) {
-        penalize("Desconecta el cable de corriente primero antes de descargar la estática.");
-        return;
-      }
-      state.staticDischarged = true;
-      spawnParticles(esdStation.position.clone().add(new THREE.Vector3(0, 0.05, 0)), 0x34d399, 26);
-      reward("¡Energía estática descargada! Ya puedes manipular componentes con seguridad.");
-      checkProgress();
-    }
-
-    function handleCleanDust() {
-      if (!state.staticDischarged) {
-        penalize("Completa el Paso 1 (descarga antiestática) antes de usar el aire comprimido.");
-        return;
-      }
-      state.tool = "air";
-      state.dustCleaned = true;
-      spawnParticles(pcGroup.position.clone().add(new THREE.Vector3(0, 0.3, 0.15)), 0xbae6fd, 32);
-      reward("Polvo limpiado con aire comprimido. ¡Espacio de trabajo listo!");
-      checkProgress();
-    }
-
-    function handleTakePhoto() {
-      flashEl.style.opacity = "0.95";
-      setTimeout(() => { flashEl.style.opacity = "0"; }, 180);
-      state.photoTaken = true;
-      polaroidEl.classList.remove("hidden");
-      reward("Foto de referencia guardada. Así recordarás dónde va cada cable al rearmar.");
-      checkProgress();
-    }
-
-    function handleTraySort() {
-      if (!state.photoTaken) {
-        penalize("Primero toma una foto de referencia de los cables (Paso 3).");
-        return;
-      }
-      state.screwsSorted = { sidePanel: true, gpu: true, ssd: true, mobo: true };
-      reward("Tornillos organizados por componente en la bandeja magnética.");
-      checkProgress();
-    }
-
-    function handleSidePanel() {
-      if (!state.powerOff || !state.powerCordOut || !state.staticDischarged) {
-        penalize("Asegúrate de apagar, desenchufar todo y descargar estática antes de abrir el gabinete.");
-        return;
-      }
-      if (!state.sidePanelOpen) {
-        state.sidePanelOpen = true;
-        tweenTo(sidePanel, new THREE.Vector3(sidePanelHome.x + 0.0, sidePanelHome.y + 0.05, sidePanelHome.z + 0.65));
-        reward("Tapa lateral retirada suavemente.");
-        checkProgress();
-      }
-    }
-
-    function handleInternalCable(which) {
-      if (!state.sidePanelOpen) {
-        penalize("Abre primero la tapa lateral del gabinete.");
-        return;
-      }
-      if (!state.photoTaken) {
-        penalize("Antes de soltar cables internos, documenta sus conexiones con la foto de referencia.");
-        return;
-      }
-      state.cablesDisconnected[which] = true;
-      if (which === "atx24") tweenTo(cableATX24, new THREE.Vector3(cableATX24Home.x + 0.05, cableATX24Home.y, cableATX24Home.z + 0.08));
-      if (which === "sata") tweenTo(cableSATA, new THREE.Vector3(cableSATAHome.x + 0.04, cableSATAHome.y, cableSATAHome.z + 0.08));
-      if (which === "pcie") tweenTo(cablePCIe, new THREE.Vector3(cablePCIeHome.x - 0.04, cablePCIeHome.y, cablePCIeHome.z + 0.08));
-      reward(`Seguro liberado y cable ${which.toUpperCase()} desconectado sin forzar.`);
-      checkProgress();
-    }
-
-    function handleSSD() {
-      if (!state.cablesDisconnected.sata) {
-        penalize("Libera primero el cable SATA antes de retirar la unidad SSD.");
-        return;
-      }
-      if (!state.removed.ssd) {
-        state.removed.ssd = true;
-        tweenTo(ssdMesh, new THREE.Vector3(0.55, 0.02, 0.12));
-        reward("SSD retirado. Sujétalo siempre por los bordes.");
-        checkProgress();
-      }
-    }
-
-    function handleGPU() {
-      if (!state.cablesDisconnected.pcie) {
-        penalize("Desconecta primero el cable PCIe de la tarjeta gráfica.");
-        return;
-      }
-      if (!state.removed.gpu) {
-        state.removed.gpu = true;
-        tweenTo(gpuGroup, new THREE.Vector3(0.42, 0.05, 0.35));
-        showEduModal("🎮", "Tarjeta Gráfica (GPU) retirada", "Sujeta la GPU por los bordes de la carcasa. Evita tocar los contactos dorados PCIe o los componentes expuestos del PCB.");
-        checkProgress();
-      }
-    }
-
-    function handleCooler() {
-      if (!state.removed.gpu) {
-        penalize("Sigue el orden recomendado: retira primero la tarjeta gráfica (GPU).");
-        return;
-      }
-      if (!state.removed.cooler) {
-        state.removed.cooler = true;
-        tweenTo(coolerGroup, new THREE.Vector3(0.68, 0.08, -0.05));
-        showEduModal("🧊", "Vista del CPU y Pasta Térmica", "¡Excelente! Al retirar el disipador puedes ver la pasta térmica sobre el CPU. Límpiala con alcohol isopropílico antes de rearmar y no aprietes los tornillos en exceso.");
-        checkProgress();
-      }
-    }
-
-    function handleRAM(idx) {
-      if (!state.removed.gpu) {
-        penalize("Retira primero la GPU para tener mejor acceso y no golpear la RAM.");
-        return;
-      }
-      if (idx === 1 && !state.removed.ram1) {
-        state.removed.ram1 = true;
-        tweenTo(ram1, new THREE.Vector3(0.45, 0.06, -0.22));
-        reward("Módulo RAM 1 retirado sujetándolo por los cantos.");
-      } else if (idx === 2 && !state.removed.ram2) {
-        state.removed.ram2 = true;
-        tweenTo(ram2, new THREE.Vector3(0.51, 0.06, -0.22));
-        reward("Módulo RAM 2 retirado sin tocar los pines dorados.");
-      }
-      checkProgress();
-    }
-
-    function handleMobo() {
-      if (!state.removed.cooler || !state.removed.ram1 || !state.removed.ram2 || !state.cablesDisconnected.atx24) {
-        penalize("Antes de sacar la placa madre, retira disipador, módulos RAM y desconecta el cable ATX 24 pines.");
-        return;
-      }
-      if (!state.removed.mobo) {
-        state.removed.mobo = true;
-        tweenTo(moboGroup, new THREE.Vector3(0.0, 0.36, 0.42));
-        reward("¡Placa madre retirada en el orden correcto!");
-        checkProgress();
-      }
-    }
-
-    // =========================================================================
-    // PROGRESO Y RENDERIZADO DE INTERFAZ
-    // =========================================================================
-    function checkProgress() {
-      const checks = [
-        state.powerOff,
-        state.powerCordOut,
-        state.hdmiOut,
-        state.ethernetOut,
-        state.usbOut,
-        state.staticDischarged,
-        state.dustCleaned,
-        state.photoTaken,
-        state.screwsSorted.mobo,
-        state.sidePanelOpen,
-        state.cablesDisconnected.atx24,
-        state.cablesDisconnected.sata,
-        state.cablesDisconnected.pcie,
-        state.removed.ssd,
-        state.removed.gpu,
-        state.removed.cooler,
-        state.removed.ram1,
-        state.removed.ram2,
-        state.removed.mobo
-      ];
-      const done = checks.filter(Boolean).length;
-      const pct = Math.round((done / checks.length) * 100);
-      progressBarEl.style.width = `${pct}%`;
-      progressTextEl.textContent = `${pct}%`;
-
-      if (!state.staticDischarged) state.step = 1;
-      else if (!state.dustCleaned) state.step = 2;
-      else if (!state.photoTaken || !state.screwsSorted.mobo) state.step = 3;
-      else if (!state.removed.mobo) state.step = 4;
-      else state.step = 5;
-
-      if (pct === 100 && !state.completed) {
-        state.completed = true;
-        document.getElementById("final-score").textContent = `${state.score} pts`;
-        setTimeout(() => {
-          document.getElementById("celebration-modal").classList.remove("hidden");
-        }, 700);
-      }
-
-      renderUI();
-    }
-
-    function renderUI() {
-      stepBadgeEl.textContent = `Paso ${state.step} / 5`;
-      stepsListEl.innerHTML = stepsData.map((s) => {
-        const isDone = s.id < state.step || state.completed;
-        const isActive = s.id === state.step && !state.completed;
-        return `
-          <div class="clay-step p-2.5 ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}">
-            <div class="flex items-center justify-between gap-2">
-              <div class="text-xs font-extrabold text-slate-700">${s.title}</div>
-              <span class="text-xs">${isDone ? '✅' : isActive ? '✨' : '⚪'}</span>
-            </div>
-            <p class="text-[11px] font-semibold text-slate-500 mt-1 leading-snug">${s.desc}</p>
-          </div>
-        `;
-      }).join("");
-
-      // Botones contextuales rápidos
-      let btns = "";
-      if (state.step === 1) {
-        btns = `
-          <button onclick="handlePowerSwitch()" class="clay-btn px-2 py-2 text-[11px] bg-rose-100 text-rose-800">⏻ Apagar fuente</button>
-          <button onclick="handleExternalCord('power')" class="clay-btn px-2 py-2 text-[11px] bg-slate-100 text-slate-700">🔌 Desenchufar</button>
-          <button onclick="handleExternalCord('hdmi'); handleExternalCord('ethernet'); handleExternalCord('usb');" class="clay-btn px-2 py-2 text-[11px] bg-sky-100 text-sky-800">🖥️ Periféricos</button>
-          <button onclick="handleESD()" class="clay-btn px-2 py-2 text-[11px] bg-emerald-100 text-emerald-800">⚡ Pulsera ESD</button>
-        `;
-      } else if (state.step === 2) {
-        btns = `
-          <button onclick="handleCleanDust()" class="clay-btn col-span-2 px-2 py-2 text-[11px] bg-sky-100 text-sky-800">💨 Limpiar con aire comprimido</button>
-        `;
-      } else if (state.step === 3) {
-        btns = `
-          <button onclick="handleTakePhoto()" class="clay-btn px-2 py-2 text-[11px] bg-amber-100 text-amber-800">📸 Foto cables</button>
-          <button onclick="handleTraySort()" class="clay-btn px-2 py-2 text-[11px] bg-orange-100 text-orange-800">🧲 Ordenar tornillos</button>
-        `;
-      } else {
-        btns = `
-          <button onclick="handleSidePanel()" class="clay-btn px-2 py-2 text-[11px] bg-indigo-100 text-indigo-800">🚪 Abrir tapa</button>
-          <button onclick="handleInternalCable('atx24'); handleInternalCable('sata'); handleInternalCable('pcie');" class="clay-btn px-2 py-2 text-[11px] bg-yellow-100 text-yellow-800">🧵 Soltar cables</button>
-          <button onclick="handleSSD(); handleGPU();" class="clay-btn px-2 py-2 text-[11px] bg-sky-100 text-sky-800">🎮 Sacar SSD/GPU</button>
-          <button onclick="handleCooler(); handleRAM(1); handleRAM(2);" class="clay-btn px-2 py-2 text-[11px] bg-pink-100 text-pink-800">❄️ Disipador/RAM</button>
-          <button onclick="handleMobo()" class="clay-btn col-span-2 px-2 py-2 text-[11px] bg-emerald-100 text-emerald-800">🟩 Retirar Placa Madre</button>
-        `;
-      }
-      contextActionsEl.innerHTML = btns;
-    }
-
-    // =========================================================================
-    // RAYCASTING CON RATÓN / TÁCTIL Y GUANTE VIRTUAL
-    // =========================================================================
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-
-    function onPointerDown(event) {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(interactables, false);
-      if (hits.length > 0) {
-        const hit = hits[0].object;
-        if (hit.userData.onInteract) hit.userData.onInteract();
-      }
-    }
-    renderer.domElement.addEventListener("pointerdown", onPointerDown);
-
-    renderer.domElement.addEventListener("pointermove", (event) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-      // Movimiento sutil del guante en modo escritorio
-      deskHand.position.x = 0.25 + pointer.x * 0.45;
-      deskHand.position.y = 1.0 + pointer.y * 0.25;
-      deskHand.rotation.y = -pointer.x * 0.35;
-    });
-
-    // =========================================================================
-    // BOTÓN WEBXR PARA META QUEST 3
-    // =========================================================================
-    const vrBtn = document.getElementById("btn-vr");
-    vrBtn.addEventListener("click", async () => {
-      if (!navigator.xr) {
-        showToast("WebXR no detectado", "Abre esta página desde el navegador de Meta Quest 3 para entrar en VR.", true);
-        return;
-      }
-      try {
-        const supported = await navigator.xr.isSessionSupported("immersive-vr");
-        if (!supported) {
-          showToast("VR no disponible", "Tu navegador actual no soporta sesiones inmersivas WebXR.", true);
-          return;
-        }
-        const session = await navigator.xr.requestSession("immersive-vr", {
-          optionalFeatures: ["local-floor", "hand-tracking"]
-        });
-        renderer.xr.setSession(session);
-        document.getElementById("vr-status-pill").textContent = "🥽 Sesión VR activa (Meta Quest 3)";
-      } catch (err) {
-        showToast("Error WebXR", "No se pudo iniciar la sesión VR. Verifica permisos en el visor.", true);
-      }
-    });
-
-    // Botones UI adicionales
-    document.getElementById("btn-toggle-menu").addEventListener("click", () => {
-      sidePanelEl.classList.toggle("-translate-x-[115%]");
-    });
-
-    function resetAll() {
-      location.reload();
-    }
-    document.getElementById("btn-reset").addEventListener("click", resetAll);
-    document.getElementById("btn-replay").addEventListener("click", resetAll);
-    document.getElementById("btn-explore-free").addEventListener("click", () => {
-      document.getElementById("celebration-modal").classList.add("hidden");
-    });
-
-    // Responsive
-    window.addEventListener("resize", () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    // =========================================================================
-    // BUCLE DE ANIMACIÓN PRINCIPAL
-    // =========================================================================
-    const clock = new THREE.Clock();
-    function animate() {
-      const dt = Math.min(clock.getDelta(), 0.05);
-      controls.update();
-
-      // Animaciones suaves de componentes
-      animTargets.forEach((t, key) => {
-        if (t.pos) {
-          t.obj.position.lerp(t.pos, Math.min(1, dt * 6));
-          if (t.obj.position.distanceTo(t.pos) < 0.002) animTargets.delete(key);
-        }
-      });
-
-      // Partículas
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.position.addScaledVector(p.userData.vel, dt);
-        p.userData.vel.y -= 1.2 * dt;
-        p.userData.life -= dt;
-        p.scale.setScalar(Math.max(0.01, p.userData.life));
-        if (p.userData.life <= 0) {
-          scene.remove(p);
-          particles.splice(i, 1);
-        }
-      }
-
-      // Actualizar guantes WebXR si hay sesión activa
-      if (renderer.xr.isPresenting) {
-        updateXRHand(hand0);
-        updateXRHand(hand1);
-        deskHand.visible = false;
-      } else {
-        deskHand.visible = true;
-      }
-
-      renderer.render(scene, camera);
-    }
-
-    // Inicio
-    renderUI();
-    renderer.setAnimationLoop(animate);
-  </script>
-</body>
-</html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Taller de PC · Práctica 3D y VR</title>
+<meta name="claude:search" content="Simulador educativo 3D y WebXR en español para aprender a desarmar un computador de escritorio en 5 pasos con validación, guantes de técnico, música suave y estilo claymorphism pastel. Funciona en Meta Quest 3 con manos y en escritorio con ratón. Parecido a un taller virtual de reparación de PC.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#5b4636;--btn:#f4a3a0}
+html,body{margin:0;height:100%;overflow:hidden;background:#f4e6d3;font-family:Nunito,"Trebuchet MS",sans-serif}
+#vr{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:14px 26px;border:0;border-radius:28px;background:var(--btn);color:var(--ink);font:800 18px Nunito,sans-serif;box-shadow:0 10px 22px rgba(120,80,40,.35),inset 0 -6px 10px rgba(150,70,60,.25),inset 0 6px 10px rgba(255,255,255,.6);cursor:pointer;z-index:5}
+#vr:disabled{opacity:.6;cursor:default}
+#help{position:fixed;left:14px;top:calc(12px + env(safe-area-inset-top,0px));padding:10px 16px;border-radius:22px;background:#fbf1e1;color:var(--ink);font:700 14px Nunito,sans-serif;box-shadow:0 8px 18px rgba(120,80,40,.25),inset 0 4px 8px rgba(255,255,255,.8);z-index:5}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s;z-index:6}
+</style></head><body>
+<div id="help">🖱 Clic: interactuar · Arrastrar: girar · Rueda: acercar<br>🥽 VR: apunta con el dedo y pellizca</div>
+<button id="vr" disabled>Comprobando VR…</button><div id="flash"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const V=(x,y,z)=>new THREE.Vector3(x,y,z),PI=Math.PI,INK='#5b4636';
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.xr.enabled=true;document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xf4e6d3);scene.fog=new THREE.Fog(0xf4e6d3,4,9);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.02,20);camera.position.set(0,1.45,1.5);
+const oc=new THREE.OrbitControls(camera,renderer.domElement);oc.target.set(0,.95,0);oc.enableDamping=true;oc.maxPolarAngle=1.5;oc.minDistance=.4;oc.maxDistance=3.5;
+scene.add(new THREE.HemisphereLight(0xfff4e6,0xd9b99b,.95));
+const sun=new THREE.DirectionalLight(0xfff2e0,.75);sun.position.set(1.2,2.5,1.5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=6;
+Object.assign(sun.shadow.camera,{left:-1.2,right:1.2,top:1.2,bottom:-1.2,near:.5,far:6});scene.add(sun);
+const fill=new THREE.DirectionalLight(0xdfeaff,.3);fill.position.set(-2,1.5,1);scene.add(fill);
+const stage=new THREE.Group(),ui=new THREE.Group();scene.add(stage);stage.add(ui);let world;
+
+/* ---------- utilidades de modelado ---------- */
+const M=(c,r=.9,m=.04)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+function rbGeo(w,h,d,r,b){b=Math.min(b||.003,d/2-.0002,w/2-.0002,h/2-.0002);const W=w-2*b,H=h-2*b;r=Math.max(.0003,Math.min(r-b,W/2,H/2));const x=-W/2,y=-H/2,s=new THREE.Shape();
+s.moveTo(x+r,y);s.lineTo(x+W-r,y);s.quadraticCurveTo(x+W,y,x+W,y+r);s.lineTo(x+W,y+H-r);s.quadraticCurveTo(x+W,y+H,x+W-r,y+H);s.lineTo(x+r,y+H);s.quadraticCurveTo(x,y+H,x,y+H-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+const g=new THREE.ExtrudeGeometry(s,{depth:Math.max(.0002,d-2*b),bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:5});g.translate(0,0,-(d-2*b)/2);return g}
+function mesh(g,m,p,par,rot){const o=new THREE.Mesh(g,m);o.castShadow=o.receiveShadow=true;if(p)o.position.set(...p);if(rot)o.rotation.set(...rot);par&&par.add(o);return o}
+const rb=(w,h,d,r,m,p,par,b)=>mesh(rbGeo(w,h,d,r,b),m,p,par);
+const cyl=(r,h,m,p,par,rot)=>mesh(new THREE.CylinderGeometry(r,r,h,20),m,p,par,rot);
+const A=(o,id,name,x={})=>{o.userData.act={id,name,...x};return o};
+const R=m=>{m.userData.role='rim';return m};
+const tube=(pts,col,r=.0035)=>mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>V(...p))),24,r,6),M(col,.8));
+const fans=[];
+function fan(r,col,p,par,ry){const w=new THREE.Group();w.position.set(...p);if(ry)w.rotation.y=ry;par.add(w);const sp=new THREE.Group();w.add(sp);const m=M(col);
+mesh(new THREE.TorusGeometry(r,.0035,8,28),M(0xe7e0d4),null,w);mesh(new THREE.CylinderGeometry(r*.28,r*.28,.008,16),m,null,sp,[PI/2,0,0]);
+for(let i=0;i<7;i++){const b=rb(r*.62,r*.34,.002,r*.12,m,null,sp,.0008);b.position.set(Math.cos(i*.8976)*r*.6,Math.sin(i*.8976)*r*.6,0);b.rotation.z=i*.8976+.5}fans.push(sp);return w}
+function textPlane(t,w,h,fs=40){const c=document.createElement('canvas');c.width=256;c.height=Math.round(256*h/w);const x=c.getContext('2d');x.fillStyle='#5b4636';x.font=`800 ${fs}px Nunito,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(t,128,c.height/2);
+const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));m.userData.noPick=true;return m}
+function boardTex(){const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.fillStyle='#a9c4a0';x.fillRect(0,0,512,512);x.strokeStyle='#bfd6b6';x.lineWidth=3;
+for(let i=0;i<70;i++){x.beginPath();let px=Math.random()*512,py=Math.random()*512;x.moveTo(px,py);for(let k=0;k<4;k++){if(k%2)px+=(Math.random()-.5)*160;else py+=(Math.random()-.5)*160;x.lineTo(px,py)}x.stroke()}
+x.fillStyle='#8fae88';for(let i=0;i<120;i++){x.beginPath();x.arc(Math.random()*512,Math.random()*512,3,0,7);x.fill()}
+const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/.3,1/.34);t.offset.set(.5,.5);return t}
+
+/* ---------- tareas ---------- */
+const TL=[
+['off',1,'Apaga el equipo','Presiona el botón de encendido (frente del gabinete, arriba).'],
+['unplug',1,'Desenchufa el cable de corriente','Tira del enchufe coral de la parte trasera (izquierda).'],
+['video',1,'Retira el cable de video','Desconecta el conector azul trasero.'],
+['net',1,'Retira el cable de red','Desconecta el conector amarillo trasero.'],
+['kb',1,'Retira el teclado','Desconecta el cable verde del teclado.'],
+['mouse',1,'Retira el mouse','Desconecta el cable lila del mouse.'],
+['discharge',1,'Descarga la energía estática','Toca el metal a tierra (tornillo plateado arriba del gabinete) o ponte la pulsera antiestática.'],
+['phillips',2,'Toma el destornillador Phillips','Tómalo de la mesa: el de mango coral.'],
+['air',2,'Toma la lata de aire comprimido','Tómala de la mesa: la lata azul.'],
+['dust',2,'Sopla el polvo de la tapa','Con la lata en mano, toca las manchas de polvo de la tapa lateral.'],
+['tray',3,'Prepara la bandeja magnética','Toca la bandeja: un compartimento por componente para no mezclar tornillos.'],
+['panel',3,'Retira la tapa lateral','Con el Phillips en mano, toca la tapa: sus tornillos van a la bandeja.'],
+['photo',3,'Toma la foto polaroid de referencia','Toca la cámara para documentar los cables antes de desconectarlos.'],
+['cab1',4,'Desconecta el panel frontal','Presiona la pestaña del conector lila y tira del conector, no del cable.'],
+['cab2',4,'Desconecta el cable SATA','Libera el seguro del conector amarillo y tira del conector.'],
+['cab3',4,'Desconecta la energía de 24 pines','Presiona el seguro del conector verde y retíralo recto.'],
+['ssdScrew',4,'Quita el tornillo del SSD','Toma el destornillador de precisión y toca el tornillo del SSD.'],
+['ssd',4,'Retira el SSD','Ahora desliza el SSD hacia fuera.'],
+['gpuLatch',4,'Libera el seguro de la ranura PCIe','Presiona la palanca coral al final de la ranura.'],
+['gpu',4,'Retira la tarjeta gráfica','Extráela recta, sin balancearla.'],
+['heat',4,'Retira el disipador del CPU','Levanta el disipador con suavidad.'],
+['ramClip',4,'Abre los seguros de la RAM','Abre las pestañas coral de las ranuras de memoria.'],
+['ram',4,'Retira los módulos de RAM','Extrae cada módulo en vertical.'],
+['boardScrew',4,'Quita los tornillos de la placa','Con el Phillips en mano, toca los tornillos de la placa madre.'],
+['board',4,'Retira la placa madre','Sácala al final, con cuidado de no rozar nada.'],
+['e_ssd',5,'Sujeta el SSD por los bordes','Toca el marco (borde amarillo oscuro) del SSD, no la cara.'],
+['e_gpu',5,'Sujeta la GPU por los bordes','Toca el borde azul oscuro de la tarjeta, lejos de los pines.'],
+['e_ram',5,'Sujeta la RAM por los cantos','Toca los cantos del módulo, nunca los contactos dorados.'],
+['e_board',5,'Sujeta la placa por el marco','Toca el borde verde oscuro de la placa.'],
+['paste',5,'Repasa la pasta térmica','Toca la pasta gris de la base del disipador y lee el aviso.']];
+const TS=['Desconectar y descargar energía','Espacio limpio y herramientas','Documentar y organizar tornillos','Retirar componentes en orden','Bordes y zonas sensibles'];
+const BP=['Apagar, desenchufar y descargar la estática.','Trabajar en mesa limpia con la herramienta correcta.','Fotografiar cables y separar tornillos por componente.','Retirar piezas en orden, liberando seguros sin forzar.','Sujetar por los bordes y cuidar la pasta térmica.'];
+const TN={phillips:'destornillador Phillips',prec:'destornillador de precisión',air:'lata de aire comprimido',spud:'paleta plástica'};
+const T={};TL.forEach(t=>T[t[0]]={id:t[0],s:t[1],text:t[2],tip:t[3],done:false});const order=Object.values(T);const cur=()=>order.find(t=>!t.done);
+let started=false,free=false,tool=null,viewStep=null,mus=true,on=true,menuMode='main';
+
+/* ---------- paneles arcilla ---------- */
+function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
+function mkPanel(w,h,pw,ph){const c=document.createElement('canvas');c.width=pw;c.height=ph;const tx=new THREE.CanvasTexture(c);const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tx,transparent:true,side:THREE.DoubleSide}));
+m.userData={ui:true,c,ctx:c.getContext('2d'),tx,pw,ph,btns:[]};ui.add(m);return m}
+function card(P,col){const {ctx:x,pw,ph}=P.userData;P.userData.btns=[];x.clearRect(0,0,pw,ph);x.save();x.shadowColor='rgba(120,80,40,.38)';x.shadowBlur=34;x.shadowOffsetY=14;rr(x,26,26,pw-52,ph-52,60);x.fillStyle=col;x.fill();x.restore();
+x.save();rr(x,26,26,pw-52,ph-52,60);x.clip();x.lineWidth=22;x.strokeStyle=col;x.shadowColor='rgba(255,255,255,.95)';x.shadowBlur=26;x.shadowOffsetX=-10;x.shadowOffsetY=-10;rr(x,26,26,pw-52,ph-52,60);x.stroke();
+x.shadowColor='rgba(150,100,60,.3)';x.shadowOffsetX=10;x.shadowOffsetY=10;rr(x,26,26,pw-52,ph-52,60);x.stroke();x.restore()}
+function btn(P,a,b,w,h,label,fn,col='#f4a3a0',fs=34){const c=P.userData.ctx;c.save();c.shadowColor='rgba(110,70,40,.4)';c.shadowBlur=18;c.shadowOffsetY=9;rr(c,a,b,w,h,h/2.2);c.fillStyle=col;c.fill();c.restore();
+c.strokeStyle='rgba(255,255,255,.6)';c.lineWidth=5;rr(c,a+5,b+5,w-10,h-10,h/2.3);c.stroke();c.fillStyle=INK;c.font=`800 ${fs}px Nunito,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(label,a+w/2,b+h/2+2);P.userData.btns.push({x:a,y:b,w,h,fn})}
+function wrap(x,t,px,py,mw,lh){let l='';for(const w of t.split(' ')){const tt=l?l+' '+w:w;if(x.measureText(tt).width>mw&&l){x.fillText(l,px,py);py+=lh;l=w}else l=tt}x.fillText(l,px,py);return py+lh}
+function tick(x,cx,cy,r,col){x.fillStyle=col;x.beginPath();x.arc(cx,cy,r,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=r*.28;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(cx-r*.45,cy);x.lineTo(cx-r*.1,cy+r*.38);x.lineTo(cx+r*.5,cy-r*.35);x.stroke()}
+const guide=mkPanel(.56,.91,800,1300),menu=mkPanel(.72,.88,900,1100),feed=mkPanel(.7,.216,1100,340);
+guide.position.set(-.74,1.2,.1);guide.rotation.y=.55;menu.position.set(0,1.18,.42);menu.rotation.x=-.12;feed.position.set(0,1.52,.12);feed.visible=false;
+
+function drawGuide(){const P=guide,x=P.userData.ctx;card(P,'#fbf1e1');x.textAlign='left';x.textBaseline='middle';x.fillStyle=INK;x.font='800 46px Nunito,sans-serif';x.fillText('🛠 Guía de la práctica',64,98);
+let y=170;const c=cur();for(let s=1;s<=5;s++){const dn=order.filter(t=>t.s===s).every(t=>t.done),now=c&&c.s===s;
+if(dn)tick(x,92,y,22,'#7fc8a0');else{x.fillStyle=now?'#f4a3a0':'#e4d8c4';x.beginPath();x.arc(92,y,22,0,7);x.fill()}
+x.fillStyle=INK;x.font=(now?'800':'600')+' 28px Nunito,sans-serif';x.textAlign='left';x.fillText(s+'. '+TS[s-1],132,y+2);y+=52}
+const vs=viewStep||(c?c.s:5);y+=26;x.fillStyle='#a2785a';x.font='800 28px Nunito,sans-serif';x.fillText('Paso '+vs+(viewStep?' (solo consulta)':'')+' · tareas',64,y);y+=46;
+order.filter(t=>t.s===vs).forEach(t=>{const now=c===t;if(t.done)tick(x,84,y,15,'#7fc8a0');else{x.strokeStyle=now?'#f4a3a0':'#cbbba3';x.lineWidth=5;x.beginPath();x.arc(84,y,13,0,7);x.stroke();if(now){x.fillStyle='#f4a3a0';x.beginPath();x.arc(84,y,6,0,7);x.fill()}}
+x.fillStyle=t.done?'#7a8f7a':INK;x.font=(now?'800':'600')+' 25px Nunito,sans-serif';x.fillText(t.text,116,y+2);y+=39});
+rr(x,56,940,688,230,34);x.fillStyle='#e9f3fb';x.fill();x.fillStyle='#4f7a96';x.font='800 26px Nunito,sans-serif';x.fillText(c?'👉 Ahora:':'🎉 ¡Práctica completa!',84,985);
+x.fillStyle=INK;x.font='700 25px Nunito,sans-serif';if(c)wrap(x,c.text+'. '+c.tip,84,1030,632,33);x.font='600 22px Nunito,sans-serif';x.fillStyle='#8a6a52';x.fillText('Herramienta: '+(tool?TN[tool]:'ninguna')+(free?' · Modo libre':''),64,1205);
+btn(P,500,1160,240,84,'Menú',()=>{menuMode='main';drawMenu();menu.visible=!menu.visible},'#f7e19a',32);P.userData.tx.needsUpdate=true}
+function drawMenu(){const P=menu,x=P.userData.ctx;card(P,'#fbf1e1');x.textAlign='center';x.textBaseline='middle';x.fillStyle=INK;
+if(menuMode==='end'){x.font='800 66px Nunito,sans-serif';x.fillText('🎉 ¡Felicidades!',450,130);x.font='700 30px Nunito,sans-serif';x.fillText('Completaste los 5 pasos correctamente',450,200);let y=290;x.textAlign='left';
+BP.forEach((b,i)=>{tick(x,92,y,24,'#7fc8a0');x.fillStyle=INK;x.font='800 28px Nunito,sans-serif';x.fillText('Paso '+(i+1)+':',134,y-14);x.font='600 26px Nunito,sans-serif';wrap(x,b,134,y+22,700,30);y+=140});
+btn(P,200,950,500,100,'↻ Reiniciar práctica',()=>reset(),'#f4a3a0',38)}
+else{x.font='800 68px Nunito,sans-serif';x.fillText('🖥 Taller de PC',450,120);x.font='700 28px Nunito,sans-serif';x.fillText('Aprende a desarmar un computador sin dañarlo',450,190);
+btn(P,130,250,640,120,'▶ Iniciar práctica',()=>begin(false),'#f4a3a0',46);
+btn(P,130,395,640,96,free&&started?'Modo libre/guía: activo':'Modo libre / Guía (sin orden)',()=>begin(true),'#9fd0ee',32);
+btn(P,130,515,640,80,'Música suave: '+(mus?'Sí 🎵':'No'),()=>{mus=!mus;if(mg)mg.gain.value=mus?.18:0;drawMenu()},'#c9c1e3',30);
+x.fillStyle=INK;x.font='800 30px Nunito,sans-serif';x.fillText('Selector de pasos (ver indicaciones)',450,665);
+for(let s=1;s<=5;s++){const dn=order.filter(t=>t.s===s).every(t=>t.done);btn(P,70+(s-1)*152,705,136,110,(dn?'✔ ':'')+s,()=>{viewStep=s;drawGuide();say('Paso '+s+': '+TS[s-1],'info')},dn?'#b9e3c9':'#f7e19a',44)}
+x.fillStyle='#8a6a52';x.font='600 24px Nunito,sans-serif';x.fillText('Pellizca con el índice y el pulgar para pulsar',450,885);
+btn(P,230,940,440,90,'Cerrar menú',()=>{menu.visible=false},'#cfd5dd',32)}P.userData.tx.needsUpdate=true}
+let feedT=0,feedBtn=false;
+function say(t,kind='info',modal){feed.visible=true;const P=feed,x=P.userData.ctx;card(P,{warn:'#ffd9d2',ok:'#d9f0dc',info:'#e1eff8'}[kind]);x.textAlign='left';x.textBaseline='top';x.fillStyle=INK;x.font='800 31px Nunito,sans-serif';
+wrap(x,t,80,70,940,42);if(modal)btn(P,380,235,340,70,'Entendido',()=>{feedT=.01;feedBtn=false},'#f7e19a',30);feedBtn=!!modal;feedT=modal?999:(kind==='info'&&!started?999:7);P.userData.tx.needsUpdate=true}
+function idle(){const c=cur();if(!started)return say('Pulsa «Iniciar práctica» en el menú para comenzar.','info');if(!c)return;say('👉 '+c.text+'. '+c.tip,'info');feedT=999}
+
+/* ---------- audio ---------- */
+let AC,mg;
+function startMusic(){if(AC){AC.resume();return}AC=new(window.AudioContext||window.webkitAudioContext)();mg=AC.createGain();mg.gain.value=mus?.18:0;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500;
+const d=AC.createDelay(1);d.delayTime.value=.45;const fb=AC.createGain();fb.gain.value=.45;d.connect(fb);fb.connect(d);lp.connect(mg);lp.connect(d);d.connect(mg);mg.connect(AC.destination);
+const note=(f,t,dur,ty,v)=>{const o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+dur*.3);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(lp);o.start(t);o.stop(t+dur+.1)};
+const ch=[[261.6,329.6,392,493.9],[220,261.6,329.6,392],[174.6,220,261.6,329.6],[196,246.9,293.7,392]];let n=0,nx=AC.currentTime+.1;
+setInterval(()=>{while(nx<AC.currentTime+2){const c=ch[n%4];c.forEach((f,i)=>note(i?f:f/2,nx,6.5,'sine',.1));[0,2,1,3,2,1].forEach((k,i)=>note(c[k]*2,nx+i,1.8,'triangle',.06));nx+=6;n++}},500)}
+function chime(){if(!AC)return;[880,1320].forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,AC.currentTime+i*.12);g.gain.exponentialRampToValueAtTime(.12,AC.currentTime+i*.12+.03);g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+i*.12+.6);o.connect(g);g.connect(AC.destination);o.start(AC.currentTime+i*.12);o.stop(AC.currentTime+1)})}
+
+/* ---------- animación, partículas y efectos ---------- */
+const tw=[];function to(o,{p,r,s},d=.8,cb){tw.push({o,p0:o.position.clone(),p,r0:o.rotation.clone(),r,s0:o.scale.clone(),s,t:0,d,cb})}
+const NP=600,pp=new Float32Array(NP*3).fill(-99),pcol=new Float32Array(NP*3),pg=new THREE.BufferGeometry(),pv=[],pl=new Float32Array(NP);for(let i=0;i<NP;i++)pv.push(V(0,0,0));
+pg.setAttribute('position',new THREE.BufferAttribute(pp,3));pg.setAttribute('color',new THREE.BufferAttribute(pcol,3));
+const pts=new THREE.Points(pg,new THREE.PointsMaterial({size:.014,vertexColors:true,transparent:true,opacity:.9,depthWrite:false}));pts.frustumCulled=false;scene.add(pts);
+function spawn(p,col,n,sp,up=1){const c=new THREE.Color(col);let k=0;for(let i=0;i<NP&&k<n;i++)if(pl[i]<=0){pl[i]=.6+Math.random()*.7;pp.set([p.x,p.y,p.z],i*3);pcol.set([c.r,c.g,c.b],i*3);pv[i].set((Math.random()-.5)*sp,Math.random()*sp*up,(Math.random()-.5)*sp);k++}}
+const ckc=document.createElement('canvas');ckc.width=ckc.height=128;tick(ckc.getContext('2d'),64,64,56,'#6cc395');const ckt=new THREE.CanvasTexture(ckc);const fx=[];
+function checkFx(p){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:ckt,transparent:true,depthTest:false}));s.scale.set(.1,.1,.1);s.position.copy(p||V(0,1.2,.2));s.userData.noPick=true;s.renderOrder=9;scene.add(s);fx.push({s,t:0})}
+const lab=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false}));lab.scale.set(.28,.044,1);lab.renderOrder=10;lab.visible=false;lab.userData.noPick=true;scene.add(lab);let labT='';
+function setLabel(t,p){if(!t){lab.visible=false;return}if(t!==labT){labT=t;const c=document.createElement('canvas');c.width=512;c.height=80;const x=c.getContext('2d');rr(x,6,6,500,68,34);x.fillStyle='#fbf1e1';x.fill();x.strokeStyle='#f4a3a0';x.lineWidth=5;x.stroke();x.fillStyle=INK;x.font='800 30px Nunito,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,256,42);lab.material.map=new THREE.CanvasTexture(c);lab.material.needsUpdate=true}lab.position.copy(p).add(V(0,.06,0));lab.visible=true}
+
+/* ---------- lógica de práctica ---------- */
+function begin(f){startMusic();started=true;free=f;menu.visible=false;viewStep=null;drawGuide();idle()}
+function done(t,pt,msg){t.done=true;chime();checkFx(pt);viewStep=null;drawGuide();const ts=order.filter(o=>o.s===t.s);
+if(!cur()){setTimeout(()=>{menuMode='end';drawMenu();menu.visible=true;say('🎉 ¡Completaste toda la práctica!','ok')},1400);say('✅ ¡Paso '+t.s+' completado!','ok')}
+else if(ts.every(o=>o.done)){say('✅ ¡Paso '+t.s+' completado! '+BP[t.s-1],'ok');feedT=6;setTimeout(()=>{if(feedT>0&&!feedBtn)idle()},6200)}
+else if(msg){say('✔ '+msg,'ok');setTimeout(()=>{if(!feedBtn)idle()},4200)}else idle()}
+function trigger(a,pt){if(!started){say('Primero pulsa «Iniciar práctica» en el menú.','info');return}
+if(a.bad){say('⚠ '+a.bad,'warn');return}const t=T[a.id];if(!t){a.fn&&a.fn(pt);return}
+if(t.done){a.rep&&a.fn&&a.fn(pt);return}
+if(!free&&cur()!==t){say('⚠ '+(a.hint||'Aún no es el momento de esto')+'. Ahora toca: '+cur().text+'.','warn');return}
+if(a.need&&tool!==a.need){say('⚠ Necesitas el '+TN[a.need]+'. Tómalo de la mesa.','warn');return}
+a.fn&&a.fn(pt);done(t,pt,a.ok)}
+function pick(rc){const L=[];scene.traverseVisible(o=>{if(o.isMesh&&!o.userData.noPick)L.push(o)});const h=rc.intersectObjects(L,false)[0];if(!h)return null;let o=h.object;while(o&&!(o.userData.act||o.userData.ui))o=o.parent;return{h,o}}
+function press(r){startMusic();if(!r||!r.o)return;const u=r.o.userData;if(u.ui){const px=r.h.uv.x*u.pw,py=(1-r.h.uv.y)*u.ph;const b=u.btns.find(b=>px>=b.x&&px<=b.x+b.w&&py>=b.y&&py<=b.y+b.h);b&&b.fn();return}trigger(u.act,r.h.point)}
+function hover(rc){const r=pick(rc);const a=r&&r.o&&r.o.userData.act;if(a&&a.name)setLabel(a.name,r.h.point);else setLabel(null)}
+function reset(){scene.remove(world);stage.remove(world);tw.length=0;order.forEach(t=>t.done=false);started=false;free=false;tool=null;viewStep=null;on=true;menuMode='main';build();drawMenu();menu.visible=true;drawGuide();idle()}
+
+/* ---------- construcción del taller ---------- */
+let pc,toolGs,trayP,tlabels,psc,dustP,panelG;
+function build(){world=new THREE.Group();stage.add(world);fans.length=0;toolGs={};const cream=M(0xf6ead2),steel=M(0xdfe3ea,.4,.4),cloud=M(0xcfd5dd);
+mesh(new THREE.CircleGeometry(3,40),M(0xefd9c4,1),[0,0,0],world,[-PI/2,0,0]).userData.noPick=true;
+rb(1.7,.05,.85,.025,M(0xe0b98e,.8),[0,.725,0],world);[-1,1].forEach(a=>[-1,1].forEach(b=>cyl(.03,.7,M(0xc99f74),[a*.78,.35,b*.38],world)));
+/* gabinete */
+pc=new THREE.Group();pc.position.set(0,.982,-.05);world.add(pc);
+rb(.48,.44,.01,.012,cream,[0,0,-.105],pc);rb(.48,.012,.22,.004,cream,[0,.214,0],pc);rb(.48,.012,.22,.004,cream,[0,-.214,0],pc);rb(.012,.44,.22,.006,cream,[.234,0,0],pc);rb(.012,.44,.22,.006,cream,[-.234,0,0],pc);
+for(let i=0;i<9;i++)rb(.006,.018,.15,.003,M(0xe7d6b8),[.24,-.15+i*.034,0],pc);
+[[-.2,-.226],[.2,-.226]].forEach(p=>[-.08,.08].forEach(z=>cyl(.012,.014,M(0xcdb995),[p[0],p[1],z],pc)));
+fan(.05,0xf4a3a0,[-.225,.15,-.03],pc,PI/2);
+const pw=cyl(.012,.012,M(0xf4a3a0),[.243,.19,0],pc,[0,0,PI/2]);const led=mesh(new THREE.TorusGeometry(.017,.0025,8,20),new THREE.MeshStandardMaterial({color:0x7fe0a0,emissive:0x2c9c5a,emissiveIntensity:.8}),[.241,.19,0],pc,[0,PI/2,0]);
+A(pw,'off','Botón de encendido',{hint:'Antes de todo, apaga el equipo',ok:'Equipo apagado. Nunca trabajes con el equipo encendido.',fn:()=>{on=false;led.material.color.set(0xb9b2a8);led.material.emissive.set(0x000000)}});
+const gz=new THREE.Group();gz.position.set(-.1,.222,0);pc.add(gz);rb(.05,.005,.05,.006,steel,[0,0,0],gz);cyl(.009,.008,M(0xb9c0cc,.3,.6),[0,.005,0],gz);
+A(gz,'discharge','Metal del gabinete (tierra)',{hint:'Primero termina de desconectar todo',ok:'¡Descargado! Toca metal con frecuencia mientras trabajas.',fn:p=>spawn(p||gz.getWorldPosition(V()),0xffe08a,50,.7)});
+/* periféricos traseros */
+[['unplug',-.19,0xf4a3a0,'Cable de corriente',[-.6,-.37],'Apaga y desenchufa antes de abrir. Tira del enchufe, no del cable.','Primero apaga el equipo con el botón'],
+['video',.12,0x9fd0ee,'Cable de video',[-.55,-.36],'Cable de video retirado.'],['net',.06,0xf7e19a,'Cable de red',[-.5,-.35],'Cable de red retirado.'],
+['kb',0,0x9fd8c2,'Teclado',[-.5,.33],'Teclado desconectado.'],['mouse',-.06,0xc9c1e3,'Mouse',[-.33,.33],'Mouse desconectado.']].forEach(([id,y,c,nm,e,ok,h])=>{
+const g=new THREE.Group();pc.add(g);rb(.022,.016,.026,.004,M(c),[-.25,y,-.04],g);g.add(tube([[-.26,y,-.04],[-.33,-.2,(-.04+e[1])/2],[e[0],-.222,e[1]]],c,.004));
+A(g,id,nm,{ok,hint:h||'Retira los periféricos en el orden indicado',fn:()=>to(g,{p:g.position.clone().add(V(-.07,0,0))},.5,()=>g.visible=false)})});
+rb(.36,.015,.12,.01,M(0xdcd6c6),[-.5,.7575,.33-.05+.05],world);for(let i=0;i<3;i++)rb(.32,.006,.02,.003,cream,[-.5,.768,.3+i*.03],world);rb(.055,.03,.09,.02,M(0xc9c1e3),[-.33,.765,.33],world);
+/* interior */
+const bd=new THREE.Group();bd.position.set(-.02,0,-.09);pc.add(bd);bd.userData.nm='la placa madre';bd.userData.edge='e_board';
+const bf=rb(.3,.34,.008,.005,new THREE.MeshStandardMaterial({map:boardTex(),roughness:.9,metalness:.02}),null,bd);bf.userData.role='face';R(rb(.32,.36,.006,.008,M(0x7fa07a),[0,0,-.001],bd));
+rb(.034,.034,.004,.003,M(0xe9e4dc),[-.02,.06,.008],bd);rb(.012,.05,.018,.003,cloud,[-.075,.06,.013],bd);rb(.05,.012,.018,.003,cloud,[-.02,.125,.013],bd);
+for(let i=0;i<6;i++)cyl(.005,.012,M(0xb7c0d6),[-.08+i*.014,.14,.011],bd,[PI/2,0,0]);
+rb(.2,.008,.01,.002,M(0xb9b3c9),[-.04,-.085,.01],bd);rb(.2,.008,.01,.002,M(0xb9b3c9),[-.04,-.14,.01],bd);for(let i=0;i<4;i++)rb(.008,.13,.012,.002,M(0x9aa1b3),[.065+i*.015,.065,.01],bd);
+rb(.012,.05,.016,.002,M(0xf3f0e8),[.14,.08,.012],bd);rb(.025,.008,.01,.002,M(0xc9c1e3),[.1,-.16,.01],bd);
+const bsG=new THREE.Group();bd.add(bsG);const bscr=[];[[-.13,.15],[.13,.15],[-.13,-.15],[.13,-.15]].forEach(p=>bscr.push(cyl(.006,.004,steel,[p[0],p[1],.007],bsG,[PI/2,0,0])));
+const trayC=[V(-.056,0,-.038),V(.056,0,-.038),V(-.056,0,.038),V(.056,0,.038)];const dest=(k,i)=>V(.55+trayC[k].x+(i%2-.5)*.025,.778,.25+trayC[k].z+((i>>1)-.5)*.02);
+function toTray(ss,k){ss.forEach((s,i)=>{world.attach(s);to(s,{p:dest(k,i)},.9)})}
+A(bsG,'boardScrew','Tornillos de la placa',{need:'phillips',hint:'Aún no toca quitar los tornillos de la placa',ok:'Tornillos de la placa en su compartimento.',fn:()=>toTray(bscr,3)});
+/* disipador */
+const hs=new THREE.Group();hs.position.set(-.04,.06,-.06);pc.add(hs);rb(.05,.05,.008,.002,cloud,[0,0,-.022],hs);for(let i=0;i<14;i++)rb(.0022,.092,.036,.001,cloud,[-.027+i*.0042,0,.002],hs);
+[-.012,0,.012].forEach(x=>cyl(.003,.1,M(0xe8b896),[x,0,-.013],hs));fan(.04,0xcfd5dd,[.034,0,.0],hs,PI/2);
+const paste=cyl(.013,.0015,M(0xb4b8c4,.5),[0,0,-.0265],hs,[PI/2,0,0]);paste.visible=false;
+const pasteMsg='Pasta térmica: es la capa gris entre CPU y disipador. No la toques con los dedos. Al rearmar, limpia la vieja, pon una gota nueva y aprieta los tornillos en cruz, sin exceso.';
+A(paste,'paste','Pasta térmica',{hint:'Termina de retirar y sujetar las piezas',fn:()=>say('🧊 '+pasteMsg,'warn',true)});
+A(hs,'heat','Disipador del CPU',{hint:'Antes retira SSD y tarjeta gráfica',fn:()=>{world.attach(hs);to(hs,{p:V(.12,.785,-.3),r:[PI/2,0,0]},1.1,()=>{hs.userData.act=null;paste.visible=true});say('🧊 '+pasteMsg,'warn',true)}});
+/* RAM */
+const rams=[0,1].map(i=>{const g=new THREE.Group();g.position.set(.045+i*.015,.065,-.07);pc.add(g);g.userData={nm:'la RAM',edge:'e_ram'};
+rb(.004,.13,.034,.002,M(0xf4a3a0),null,g);rb(.003,.115,.03,.002,M(0xf8bbb7),[.0035,.005,0],g);rb(.0035,.006,.026,.002,M(0xfff1e0),[.0035,.06,0],g);rb(.0035,.008,.028,.001,M(0xe6c76e),[0,-.062,0],g);R(rb(.007,.134,.038,.003,M(0xd9827f),[0,0,0],g));return g});
+const clip=new THREE.Group();pc.add(clip);rams.forEach(()=>0);[.0,.130].forEach(y=>rb(.032,.012,.012,.004,M(0xf4a3a0),[.0525,y,-.075],clip));
+A(clip,'ramClip','Seguros de la RAM',{hint:'Primero retira el disipador',ok:'Seguros abiertos. Siempre ábrelos antes de tirar del módulo.',fn:()=>to(clip,{s:V(1,1,1),p:clip.position.clone().add(V(0,0,.01))},.3)});
+rams.forEach((g,i)=>A(g,'ram','Módulo de RAM',{hint:'Primero abre los seguros de la RAM',fn:()=>rams.forEach((m,j)=>{world.attach(m);to(m,{p:V(-.1,.76,-.33+j*.04),r:[0,0,PI/2]},1,()=>fin(m))})}));
+/* SSD */
+const ss=new THREE.Group();ss.position.set(.175,-.1,-.082);pc.add(ss);ss.userData={nm:'el SSD',edge:'e_ssd'};
+rb(.07,.1,.009,.004,M(0xf7e19a),null,ss);rb(.05,.04,.0015,.002,M(0xfff5c9),[0,.01,.005],ss);R(rb(.08,.11,.005,.005,M(0xd9be68),[0,0,-.001],ss));rb(.03,.006,.004,.001,M(0xe6c76e),[0,-.052,0],ss);
+const ssc=cyl(.005,.004,steel,[.027,.042,.006],ss,[PI/2,0,0]);
+A(ssc,'ssdScrew','Tornillo del SSD',{need:'prec',hint:'Antes desconecta el SATA',ok:'Tornillo del SSD a su compartimento.',fn:()=>toTray([ssc],1)});
+A(ss,'ssd','SSD',{hint:'Quita primero el tornillo del SSD',fn:()=>{world.attach(ss);to(ss,{p:V(.27,.757,-.3),r:[-PI/2,0,0]},1,()=>fin(ss))}});
+/* GPU */
+const gp=new THREE.Group();gp.position.set(-.03,-.085,-.062);pc.add(gp);gp.userData={nm:'la tarjeta gráfica',edge:'e_gpu'};
+rb(.27,.11,.034,.012,M(0x9fd0ee),null,gp);fan(.042,0xe3eef7,[-.06,0,.019],gp);fan(.042,0xe3eef7,[.06,0,.019],gp);rb(.05,.008,.002,.002,cream,[0,.045,.018],gp);rb(.004,.12,.03,.001,steel,[-.137,0,0],gp);
+rb(.1,.006,.004,.001,M(0xe6c76e),[.02,-.058,0],gp);R(rb(.28,.12,.006,.006,M(0x7fb3d4),[0,0,-.02],gp));
+const lv=rb(.01,.014,.014,.004,M(0xf4a3a0),[.12,-.085,-.082],pc);
+A(lv,'gpuLatch','Seguro de la ranura PCIe',{hint:'Antes retira el SSD',ok:'Seguro liberado: nunca fuerces una tarjeta con el seguro puesto.',fn:()=>to(lv,{r:[0,0,.7]},.3)});
+A(gp,'gpu','Tarjeta gráfica',{hint:'Primero libera el seguro de la ranura PCIe',fn:()=>{world.attach(gp);to(gp,{p:V(-.52,.78,-.2),r:[-PI/2,0,0]},1.1,()=>fin(gp))}});
+A(bd,'board','Placa madre',{hint:'Antes retira tornillos, GPU, RAM y disipador',fn:()=>{world.attach(bd);to(bd,{p:V(.58,.765,-.2),r:[-PI/2,0,0]},1.2,()=>fin(bd))}});
+rb(.2,.06,.12,.012,M(0xbfc6d1),[-.06,-.185,-.04],pc);
+/* cables internos */
+[['cab1','Panel frontal',0xc9c1e3,[[.08,-.16,-.078],[.15,-.19,-.07],[.205,-.1,-.07],[.226,.19,-.07]],[.022,.01,.01],'Siempre tira del conector, no del cable.','Aún no: primero fotografía los cables'],
+['cab2','Cable SATA',0xe6c76e,[[.138,-.11,-.077],[.12,-.165,-.076],[.05,-.19,-.07],[-.04,-.165,-.04]],[.012,.02,.01],'Los seguros evitan que el conector se rompa.','Desconecta primero el panel frontal'],
+['cab3','Energía 24 pines',0x8fcfb4,[[.118,.08,-.078],[.15,0,-.07],[.16,-.1,-.06],[.06,-.175,-.05]],[.012,.05,.016],'Retira en recto, presionando el seguro.','Desconecta primero el SATA']].forEach(([id,nm,c,pt,sz,ok,h])=>{
+const g=new THREE.Group();pc.add(g);g.add(tube(pt,c,.0035));rb(...sz,.003,M(c),pt[0],g);rb(.008,.004,.006,.002,M(0xf4a3a0),[pt[0][0],pt[0][1]+sz[1]/2,pt[0][2]+.006],g);
+A(g,id,nm,{ok,hint:h,fn:()=>to(g,{p:V(0,0,.1)},.5,()=>g.visible=false)})});
+/* tapa lateral */
+panelG=new THREE.Group();panelG.position.set(0,0,.105);pc.add(panelG);
+mesh(rbGeo(.47,.43,.006,.01),new THREE.MeshStandardMaterial({color:0xcfe3ee,transparent:true,opacity:.3,roughness:.15,metalness:0}),null,panelG);
+rb(.48,.02,.01,.008,cream,[0,.21,0],panelG);rb(.48,.02,.01,.008,cream,[0,-.21,0],panelG);rb(.02,.44,.01,.008,cream,[-.23,0,0],panelG);rb(.02,.44,.01,.008,cream,[.23,0,0],panelG);
+psc=[];[[-.215,.195],[.215,.195],[-.215,-.195],[.215,-.195]].forEach(p=>psc.push(cyl(.008,.004,steel,[p[0],p[1],.008],panelG,[PI/2,0,0])));
+A(panelG,'panel','Tapa lateral',{need:'phillips',hint:'Prepara antes la bandeja de tornillos',ok:'Tapa retirada y tornillos separados. Ya puedes ver el interior.',fn:()=>{toTray(psc,0);to(panelG,{p:V(-.42,.97,-.37)},1.1)}});
+const dusts=[[-.1,.1,.05],[.12,-.05,.07],[-.12,-.14,.045],[.14,.14,.04]].map(p=>{const m=rb(p[2]*2,p[2]*1.4,.002,.02,new THREE.MeshStandardMaterial({color:0xbdb5a6,transparent:true,opacity:.55,roughness:1}),[p[0],p[1],.01],panelG);
+A(m,'dust','Polvo acumulado',{need:'air',hint:'Primero toma la lata de aire',ok:'Usa el aire en ráfagas cortas, con la lata derecha y sin tocar las piezas.',fn:pt=>{spawn(pt||m.getWorldPosition(V()),0xd6d0c4,70,.7,.5);dusts.forEach(d=>to(d,{s:V(.01,.01,.01)},.9))}});return m});
+/* herramientas */
+const mkTool=(id,x,hc,len,build)=>{const g=new THREE.Group();g.position.set(x,.762,.28);g.rotation.y=PI/2;world.add(g);build(g);toolGs[id]={g,y:g.position.y};A(g,id,TN[id][0].toUpperCase()+TN[id].slice(1),{rep:true,fn:()=>pickTool(id),ok:'Herramienta en mano: '+TN[id]+'.'})};
+mkTool('phillips',.12,0xf4a3a0,.12,g=>{cyl(.011,.06,M(0xf4a3a0),[-.03,0,0],g,[0,0,PI/2]);cyl(.0025,.06,steel,[.03,0,0],g,[0,0,PI/2]);cyl(.003,.008,M(0x8d93a3),[.064,0,0],g,[0,0,PI/2])});
+mkTool('prec',.18,0xc9c1e3,.1,g=>{cyl(.007,.05,M(0xc9c1e3),[-.025,0,0],g,[0,0,PI/2]);cyl(.0015,.05,steel,[.025,0,0],g,[0,0,PI/2])});
+mkTool('spud',.24,0x9fd8c2,.12,g=>{g.position.y=.757;rb(.12,.006,.014,.004,M(0x9fd8c2),null,g);rb(.03,.01,.02,.004,M(0x7fc4a8),[-.05,.002,0],g)});
+{const g=new THREE.Group();g.position.set(.34,.81,.3);world.add(g);cyl(.025,.12,M(0x9fd0ee),[0,0,0],g);cyl(.026,.03,M(0xfdf6e8),[0,.045,0],g);cyl(.008,.02,M(0xf4a3a0),[0,.07,0],g);toolGs.air={g,y:.81};A(g,'air','Lata de aire comprimido',{rep:true,ok:'Herramienta en mano: lata de aire comprimido.',fn:()=>pickTool('air')})}
+/* bandeja */
+trayP=new THREE.Group();trayP.position.set(.55,.76,.25);world.add(trayP);rb(.24,.022,.15,.01,M(0xcfd5dd),[0,0,0],trayP);trayC.forEach(c=>rb(.1,.01,.062,.006,M(0xb4bcc8),[c.x,.008,c.z],trayP));
+tlabels=new THREE.Group();tlabels.visible=false;trayP.add(tlabels);['Gabinete','SSD','GPU/RAM','Placa'].forEach((n,i)=>{const t=textPlane(n,.09,.025,34);t.position.set(trayC[i].x,.0135,trayC[i].z+(i<2?.04:-.04)*0+(i<2?-.0:0)+(i<2?.0:0));t.position.y=.0145;t.position.z=trayC[i].z+(i<2?.0:.0);t.rotation.x=-PI/2;tlabels.add(t)});
+A(trayP,'tray','Bandeja magnética',{ok:'Bandeja lista: un compartimento por componente.',fn:()=>{tlabels.visible=true}});
+/* cámara y pulsera */
+const cm=new THREE.Group();cm.position.set(-.15,.79,.3);world.add(cm);rb(.1,.07,.06,.02,M(0xc9c1e3),[0,0,0],cm);cyl(.022,.03,M(0x8d93a3),[0,0,.04],cm,[PI/2,0,0]);rb(.02,.012,.01,.004,cream,[.03,.03,.03],cm);cyl(.008,.01,M(0xf4a3a0),[-.03,.038,0],cm);
+A(cm,'photo','Cámara instantánea',{hint:'Antes retira la tapa lateral',ok:'Foto guardada: te servirá para reconectar cada cable en su lugar.',fn:()=>{const f=document.getElementById('flash');f.style.opacity=.9;setTimeout(()=>f.style.opacity=0,120);polaroid()}});
+const wb=new THREE.Group();wb.position.set(-.02,.765,.3);world.add(wb);mesh(new THREE.TorusGeometry(.03,.01,10,24),M(0x9fd8c2),null,wb,[PI/2,0,0]);rb(.016,.014,.012,.004,M(0xf4a3a0),[.03,0,0],wb);
+A(wb,'discharge','Pulsera antiestática',{hint:'Primero termina de desconectar todo',ok:'¡Pulsera colocada y energía descargada!',fn:()=>spawn(wb.getWorldPosition(V()).add(V(0,.05,0)),0xffe08a,50,.7)})}
+function polaroid(){const c=document.createElement('canvas');c.width=256;c.height=300;const x=c.getContext('2d');x.fillStyle='#fffaf0';x.fillRect(0,0,256,300);x.fillStyle='#a9c4a0';x.fillRect(18,18,220,220);x.fillStyle='#9fd0ee';x.fillRect(40,150,150,40);x.fillStyle='#f4a3a0';x.fillRect(150,50,10,70);x.fillRect(164,50,10,70);x.fillStyle='#cfd5dd';x.fillRect(60,50,60,60);x.fillStyle='#f7e19a';x.fillRect(196,170,32,56);
+x.lineWidth=5;[['#c9c1e3',40,215,'Panel frontal'],['#e6c76e',150,205,'SATA'],['#8fcfb4',200,70,'Energía']].forEach(([c2,a,b,t])=>{x.strokeStyle=c2;x.beginPath();x.moveTo(a,b);x.lineTo(a+30,b+10);x.stroke();x.fillStyle='#5b4636';x.font='bold 13px sans-serif';x.fillText(t,a-4,b-6)});x.font='bold 18px sans-serif';x.fillText('Referencia de cables',48,275);
+const m=new THREE.Mesh(new THREE.PlaneGeometry(.17,.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),side:THREE.DoubleSide}));m.position.set(-.06,.88,.4);m.rotation.x=-.35;m.userData.noPick=true;world.add(m)}
+function fin(g){g.userData.act=null;g.traverse(m=>{if(m.isMesh)m.userData.act=m.userData.role==='rim'?{id:g.userData.edge,name:'Borde: sujeta aquí',ok:'Así se sujeta: por los bordes, sin tocar circuitos ni pines.'}:{bad:'Estás tocando circuitos o pines. Sujeta '+g.userData.nm+' por los bordes.',name:'¡No toques aquí!'}})}
+function pickTool(id){tool=id;Object.keys(toolGs).forEach(k=>to(toolGs[k].g,{p:toolGs[k].g.position.clone().setY(toolGs[k].y+(k===id?.04:0))},.25));drawGuide();if(!T[id]||T[id].done)say('Herramienta en mano: '+TN[id]+'.','info')}
+
+/* ---------- manos con guantes y entrada ---------- */
+const glove=M(0x9fd0ee,.9),gtip=M(0xf7c6a3,.9),cuff=M(0xfbf1e1,.9);const tmpV=V(0,0,0),tmpV2=V(0,0,0),rc=new THREE.Raycaster();
+const HS=[0,1].map(i=>{const h=renderer.xr.getHand(i);scene.add(h);const g=new THREE.BufferGeometry().setFromPoints([V(),V(0,0,-1)]);const line=new THREE.Line(g,new THREE.LineBasicMaterial({color:0xf4a3a0}));line.frustumCulled=false;line.visible=false;scene.add(line);return{h,line,pinch:false,built:false}});
+function camPos(v){renderer.xr.getCamera(camera).getWorldPosition(v);return v}
+function updHands(fr){HS.forEach(s=>{const j=s.h.joints;if(!j)return;
+if(!s.built&&Object.keys(j).length>=25){for(const k in j){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),k.includes('tip')?gtip:glove);m.scale.setScalar(k==='wrist'?.02:k.includes('tip')?.0095:.0088);m.userData.noPick=true;m.castShadow=true;j[k].add(m);
+if(k==='wrist'){const cf=new THREE.Mesh(new THREE.CylinderGeometry(.03,.034,.05,14),cuff);cf.userData.noPick=true;j[k].add(cf)}}s.built=true}
+const ti=j['index-finger-tip'],tt=j['thumb-tip'];if(!ti||!tt||!ti.visible||!tt.visible){s.line.visible=false;return}
+ti.getWorldPosition(tmpV);tt.getWorldPosition(tmpV2);const d=tmpV.distanceTo(tmpV2);const mid=tmpV.clone().add(tmpV2).multiplyScalar(.5),cp=camPos(V());const dir=mid.clone().sub(cp).normalize();
+rc.set(cp,dir);rc.far=3;const p=s.line.geometry.attributes.position;p.setXYZ(0,tmpV.x,tmpV.y,tmpV.z);p.setXYZ(1,cp.x+dir.x*.9,cp.y+dir.y*.9,cp.z+dir.z*.9);p.needsUpdate=true;s.line.visible=true;
+if(!s.pinch&&d<.022){s.pinch=true;s.line.material.color.set(0x7fc8a0);press(pick(rc))}else if(s.pinch&&d>.04){s.pinch=false;s.line.material.color.set(0xf4a3a0)}
+else if(!s.pinch&&fr%4===0)hover(rc)})}
+[0,1].forEach(i=>{const c=renderer.xr.getController(i);scene.add(c);const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(),V(0,0,-1)]),new THREE.LineBasicMaterial({color:0xf4a3a0}));l.scale.z=.8;c.add(l);
+c.addEventListener('selectstart',e=>{if(e.data&&e.data.hand)return;const m=new THREE.Matrix4().extractRotation(c.matrixWorld);rc.ray.origin.setFromMatrixPosition(c.matrixWorld);rc.ray.direction.set(0,0,-1).applyMatrix4(m);rc.far=3;press(pick(rc))})});
+renderer.xr.addEventListener('sessionstart',()=>{stage.position.set(0,0,-.9);oc.enabled=false;startMusic();document.getElementById('help').style.display='none'});
+renderer.xr.addEventListener('sessionend',()=>{stage.position.set(0,0,0);oc.enabled=true;document.getElementById('help').style.display=''});
+const vb=document.getElementById('vr');
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok){vb.disabled=false;vb.textContent='🥽 Entrar a VR (Quest 3)';vb.onclick=async()=>{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s)}}else vb.textContent='VR no disponible · modo escritorio'}).catch(()=>vb.textContent='VR no disponible · modo escritorio');else vb.textContent='VR no disponible · modo escritorio';
+/* escritorio */
+let sx=0,sy=0,hc=0;const el=renderer.domElement,nd=new THREE.Vector2();const setRay=e=>{nd.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(nd,camera);rc.far=20};
+el.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;startMusic()});el.addEventListener('pointerup',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)<6){setRay(e);press(pick(rc))}});
+el.addEventListener('pointermove',e=>{if(renderer.xr.isPresenting||++hc%3)return;setRay(e);hover(rc)});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+/* ---------- bucle ---------- */
+const clk=new THREE.Clock();let fr=0;
+renderer.setAnimationLoop(()=>{const dt=Math.min(clk.getDelta(),.05);fr++;if(!renderer.xr.isPresenting)oc.update();
+for(let i=tw.length-1;i>=0;i--){const k=tw[i];k.t+=dt/k.d;const t=Math.min(k.t,1),e=t*t*(3-2*t);if(k.p)k.o.position.lerpVectors(k.p0,k.p,e);if(k.r)k.o.rotation.set(k.r0.x+(k.r[0]-k.r0.x)*e,k.r0.y+(k.r[1]-k.r0.y)*e,k.r0.z+(k.r[2]-k.r0.z)*e);if(k.s)k.o.scale.lerpVectors(k.s0,k.s,e);if(k.t>=1){tw.splice(i,1);k.cb&&k.cb()}}
+if(on)fans.forEach(f=>f.rotation.z+=dt*9);
+for(let i=0;i<NP;i++)if(pl[i]>0){pl[i]-=dt;pv[i].y-=.25*dt;pp[i*3]+=pv[i].x*dt;pp[i*3+1]+=pv[i].y*dt;pp[i*3+2]+=pv[i].z*dt;if(pl[i]<=0)pp[i*3+1]=-99}pg.attributes.position.needsUpdate=true;pg.attributes.color.needsUpdate=true;
+for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.t+=dt;f.s.position.y+=dt*.1;f.s.material.opacity=Math.max(0,1-f.t/1.8);if(f.t>1.8){scene.remove(f.s);fx.splice(i,1)}}
+if(feedT>0&&feedT<900){feedT-=dt;if(feedT<=0&&!feedBtn)idle()}else if(feedT<=0&&feedT>-1&&feedBtn===false&&feed.visible&&feedT!==0){}
+if(feedBtn===false&&feedT>0&&feedT<.02)idle();
+if(renderer.xr.isPresenting)updHands(fr);
+renderer.render(scene,camera)});
+build();drawMenu();drawGuide();idle();document.fonts&&document.fonts.ready.then(()=>{drawMenu();drawGuide();idle()});
+</script></body></html>
