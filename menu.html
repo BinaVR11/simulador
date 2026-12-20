@@ -1,1505 +1,676 @@
-!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>VR HOLOGRAPHIC SMART GLOVES — Experiencia WebXR</title>
+  <title>VR Holographic Smart Gloves — WebXR</title>
+  <style>
+    :root {
+      --bg: #030812;
+      --cyan: #00f0ff;
+      --cyan-dim: rgba(0, 240, 255, 0.25);
+      --glass: rgba(4, 16, 32, 0.72);
+      --text: #e6fbff;
+    }
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  <!-- GSAP 3.12.5 para animaciones holográficas suaves -->
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
 
-  <!-- Fuente tecnológica Inter & Orbitron -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@500;600;700;800&display=swap" rel="stylesheet">
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      inset: 0;
+    }
 
-  <!-- Import Map fiable para Three.js 0.169.0 ES Modules -->
+    /* HUD Escritorio */
+    .hud-top {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      background: var(--glass);
+      border: 1px solid var(--cyan-dim);
+      backdrop-filter: blur(10px);
+      padding: 12px 16px;
+      border-radius: 12px;
+      box-shadow: 0 0 24px rgba(0, 240, 255, 0.12);
+      max-width: 320px;
+      pointer-events: none;
+    }
+
+    .hud-top h1 {
+      font-size: 0.92rem;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .hud-top p {
+      font-size: 0.76rem;
+      line-height: 1.4;
+      color: #b7e4ed;
+    }
+
+    #status-badge {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      background: rgba(0, 240, 255, 0.08);
+    }
+
+    .hud-controls {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--glass);
+      border: 1px solid var(--cyan-dim);
+      border-radius: 14px;
+      backdrop-filter: blur(10px);
+    }
+
+    .hud-controls button {
+      background: rgba(0, 240, 255, 0.08);
+      border: 1px solid var(--cyan-dim);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .hud-controls button:hover,
+    .hud-controls button.active {
+      background: rgba(0, 240, 255, 0.22);
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+    }
+
+    #debug-log {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 20;
+      max-width: 300px;
+      background: rgba(0, 0, 0, 0.7);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: monospace;
+      font-size: 0.68rem;
+      color: #8fefff;
+      pointer-events: none;
+    }
+
+    /* Estilo del VRButton oficial de Three.js */
+    #VRButton {
+      bottom: 20px !important;
+      background: rgba(0, 240, 255, 0.14) !important;
+      border: 1px solid #00f0ff !important;
+      color: #e6fbff !important;
+      border-radius: 10px !important;
+      font-weight: 600 !important;
+      letter-spacing: 0.06em !important;
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.28) !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-top">
+    <h1>VR Holographic Smart Gloves</h1>
+    <p>Escritorio: arrastra para rotar, rueda para zoom, tecla <strong>M</strong> para abrir/cerrar el reloj.</p>
+    <span id="status-badge">Estado: Menú cerrado</span>
+  </div>
+
+  <div id="debug-log">Iniciando WebXR...</div>
+
+  <div class="hud-controls">
+    <button id="btn-toggle-menu">Menú Muñeca (M)</button>
+    <button id="btn-toggle-fist">Abrir / Cerrar Manos</button>
+    <button id="btn-toggle-pinch">Gesto Pinch</button>
+    <button id="btn-toggle-point">Apuntar Derecha</button>
+  </div>
+
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
       }
     }
   </script>
 
-  <!-- =========================================================================
-       MODULE: style.css — Interfaz visual futurista, glassmorphism y acentos cyan
-       ========================================================================= -->
-  <style>
-    :root {
-      --cyan: #00f0ff;
-      --cyan-dim: rgba(0, 240, 255, 0.25);
-      --cyan-glow: rgba(0, 240, 255, 0.55);
-      --bg-dark: #030812;
-      --panel-bg: rgba(5, 13, 28, 0.72);
-    }
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 
-    * {
-      box-sizing: border-box;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: #030812;
-      font-family: 'Inter', sans-serif;
-      color: #e6f7ff;
-    }
-
-    #canvas-container {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
-
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    .font-orbitron {
-      font-family: 'Orbitron', sans-serif;
-    }
-
-    .cyber-panel {
-      background: var(--panel-bg);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(0, 240, 255, 0.28);
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), inset 0 0 18px rgba(0, 240, 255, 0.06);
-    }
-
-    .cyber-btn {
-      background: rgba(6, 20, 42, 0.82);
-      border: 1px solid rgba(0, 240, 255, 0.35);
-      color: #dff9ff;
-      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-      cursor: pointer;
-    }
-
-    .cyber-btn:hover {
-      background: rgba(0, 240, 255, 0.16);
-      border-color: var(--cyan);
-      box-shadow: 0 0 16px rgba(0, 240, 255, 0.38);
-      transform: translateY(-1px);
-    }
-
-    .cyber-btn:active {
-      transform: scale(0.97);
-    }
-
-    .cyber-btn.active {
-      background: rgba(0, 240, 255, 0.25);
-      border-color: var(--cyan);
-      box-shadow: 0 0 20px rgba(0, 240, 255, 0.5), inset 0 0 10px rgba(0, 240, 255, 0.25);
-      color: #ffffff;
-    }
-
-    .vr-btn {
-      background: linear-gradient(135deg, rgba(0, 240, 255, 0.32), rgba(0, 120, 255, 0.42));
-      border: 1px solid #00f0ff;
-      color: #ffffff;
-      box-shadow: 0 0 22px rgba(0, 240, 255, 0.45), inset 0 0 12px rgba(0, 240, 255, 0.25);
-      cursor: pointer;
-      transition: all 0.22s ease;
-    }
-
-    .vr-btn:hover {
-      background: linear-gradient(135deg, rgba(0, 240, 255, 0.48), rgba(0, 140, 255, 0.58));
-      box-shadow: 0 0 32px rgba(0, 240, 255, 0.78), inset 0 0 16px rgba(255, 255, 255, 0.28);
-    }
-
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #00f0ff;
-      box-shadow: 0 0 10px #00f0ff;
-      animation: pulseDot 2s infinite ease-in-out;
-    }
-
-    @keyframes pulseDot {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.82); }
-    }
-
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-  </style>
-</head>
-<body>
-  <!-- Contenedor WebGL Three.js -->
-  <div id="canvas-container"></div>
-
-  <!-- Banner de Estado / Error WebXR (visible en escritorio si hay aviso) -->
-  <div id="xr-banner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-30 max-w-md w-[90%] pointer-events-auto">
-    <div class="cyber-panel rounded-xl px-4 py-2.5 border-amber-400/60 bg-slate-950/90 flex items-center justify-between gap-3">
-      <span id="xr-banner-text" class="text-xs text-amber-200 leading-snug"></span>
-      <button id="xr-banner-close" class="text-slate-400 hover:text-white text-sm px-1">✕</button>
-    </div>
-  </div>
-
-  <!-- HUD Superior Izquierdo: Título y Estado -->
-  <header class="fixed top-4 left-4 z-10 max-w-xs sm:max-w-sm pointer-events-auto">
-    <div class="cyber-panel rounded-2xl px-4 py-3">
-      <div class="flex items-center gap-2.5">
-        <span class="status-dot" id="status-dot"></span>
-        <h1 class="font-orbitron text-xs sm:text-sm font-bold tracking-widest text-cyan-300">
-          VR HOLOGRAPHIC SMART GLOVES
-        </h1>
-      </div>
-      <div class="mt-2 flex items-center justify-between text-[11px] text-slate-300 gap-3">
-        <span id="mode-badge" class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 font-medium">
-          Modo: Escritorio
-        </span>
-        <span id="tracking-status" class="text-slate-400 truncate">
-          Simulación 3D Activa
-        </span>
-      </div>
-    </div>
-  </header>
-
-  <!-- HUD Superior Derecho: Telemetría -->
-  <aside class="fixed top-4 right-4 z-10 w-60 sm:w-64 pointer-events-auto hidden sm:block">
-    <div class="cyber-panel rounded-2xl px-4 py-3 space-y-2">
-      <div class="flex items-center justify-between border-b border-cyan-500/20 pb-1.5">
-        <span class="font-orbitron text-[10px] tracking-wider text-cyan-400 uppercase">Telemetría</span>
-        <span id="menu-state-label" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-cyan-200">RELOJ: CERRADO</span>
-      </div>
-      <div class="text-xs space-y-1.5">
-        <div class="flex justify-between items-center">
-          <span class="text-slate-400">Opción activa:</span>
-          <span id="active-option-label" class="font-semibold text-cyan-300">Ninguna</span>
-        </div>
-        <div class="flex justify-between items-center">
-          <span class="text-slate-400">Gesto Izq:</span>
-          <span id="gesture-left" class="text-slate-200">Neutral</span>
-        </div>
-        <div class="flex justify-between items-center">
-          <span class="text-slate-400">Gesto Der:</span>
-          <span id="gesture-right" class="text-slate-200">Neutral</span>
-        </div>
-        <div class="flex justify-between items-center">
-          <span class="text-slate-400">Interacción:</span>
-          <span id="interaction-status" class="text-emerald-300">Listo</span>
-        </div>
-      </div>
-      <div id="module-preview" class="hidden pt-2 border-t border-cyan-500/20 text-[11px] text-cyan-100/90 leading-relaxed"></div>
-    </div>
-  </aside>
-
-  <!-- Toast flotante para confirmaciones -->
-  <div id="hud-toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0 transition-all duration-300">
-    <div class="cyber-panel rounded-full px-5 py-2 border-cyan-400/60 shadow-[0_0_24px_rgba(0,240,255,0.4)]">
-      <span id="hud-toast-text" class="font-orbitron text-xs tracking-wider text-cyan-200"></span>
-    </div>
-  </div>
-
-  <!-- Barra de Controles Inferior -->
-  <footer class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 w-[95%] max-w-4xl pointer-events-auto">
-    <div class="cyber-panel rounded-2xl p-2 sm:p-2.5 flex items-center justify-center gap-2 overflow-x-auto no-scrollbar">
-      <button id="btn-toggle-menu" class="cyber-btn rounded-xl px-3.5 py-2.5 text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
-        <span class="text-cyan-400">◎</span>
-        <span>Desplegar Reloj (M)</span>
-      </button>
-
-      <button id="btn-sim-pinch" class="cyber-btn rounded-xl px-3.5 py-2.5 text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
-        <span class="text-cyan-400">◈</span>
-        <span>Gesto Pinch</span>
-      </button>
-
-      <button id="btn-toggle-fist" class="cyber-btn rounded-xl px-3.5 py-2.5 text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
-        <span class="text-cyan-400">✦</span>
-        <span>Abrir / Cerrar</span>
-      </button>
-
-      <button id="btn-point-right" class="cyber-btn rounded-xl px-3.5 py-2.5 text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
-        <span class="text-cyan-400">➤</span>
-        <span>Apuntar</span>
-      </button>
-
-      <button id="btn-enter-vr" class="vr-btn rounded-xl px-4 py-2.5 text-xs font-orbitron font-semibold tracking-wider whitespace-nowrap flex items-center gap-2">
-        <span>🥽</span>
-        <span>ENTRAR EN VR (QUEST 3)</span>
-      </button>
-    </div>
-    <p class="text-center text-[10px] text-slate-400/90 mt-1.5 tracking-wide hidden sm:block">
-      Escritorio: Arrastra para rotar · Click en el reloj · Tecla <b>M</b> para desplegar | Quest 3: Toca el núcleo cyan de la muñeca o pulsa X/Y/Trigger izquierdo
-    </p>
-  </footer>
-
-  <!-- =========================================================================
-       APLICACIÓN 3D & WEBXR — ES MODULES
-       Arquitectura modular interna:
-       1. gloves.js        — Materiales PBR y geometría de guantes inteligentes
-       2. hands.js         — Esqueleto articulado (5 dedos, 25 joints WebXR + Fallback)
-       3. wrist-menu.js    — Menú circular holográfico tipo smartwatch
-       4. animations.js    — Secuencias GSAP de despliegue y cierre
-       5. gestures.js      — Reconocimiento de Pinch y contacto entre dedos
-       6. interactions.js  — Proximidad del índice derecho + mouse raycaster
-       7. main.js          — Escena 360° escala humana, WebXR y bucle principal
-       ========================================================================= -->
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
-    /* =========================================================================
-       UTILIDADES: Texturas Canvas (Iconos, etiquetas y rejilla hexagonal)
-       ========================================================================= */
-    function createTextSpriteTexture(label, sublabel = '', iconSymbol = '◆', color = '#00f0ff') {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.font = 'bold 40px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = '#e8fbff';
-      ctx.fillText(iconSymbol, 128, 40);
-
-      ctx.font = '600 20px Orbitron, Inter, sans-serif';
-      ctx.fillStyle = color;
-      ctx.shadowBlur = 8;
-      ctx.fillText(label.toUpperCase(), 128, 84);
-
-      if (sublabel) {
-        ctx.font = '400 13px Inter, sans-serif';
-        ctx.fillStyle = '#a6e9ff';
-        ctx.shadowBlur = 4;
-        ctx.fillText(sublabel, 128, 108);
-      }
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.needsUpdate = true;
-      return tex;
-    }
-
-    function createHexGridTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 512;
-      const ctx = canvas.getContext('2d');
-
-      ctx.fillStyle = '#030812';
-      ctx.fillRect(0, 0, 512, 512);
-
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.24)';
-      ctx.lineWidth = 2;
-
-      const size = 42;
-      const w = size * Math.sqrt(3);
-      const h = size * 2;
-      const dy = h * 0.75;
-
-      for (let row = -1; row < 512 / dy + 2; row++) {
-        for (let col = -1; col < 512 / w + 2; col++) {
-          const cx = col * w + (row % 2 === 0 ? 0 : w / 2);
-          const cy = row * dy;
-          ctx.beginPath();
-          for (let i = 0; i < 6; i++) {
-            const angle = (Math.PI / 3) * i - Math.PI / 6;
-            const x = cx + size * Math.cos(angle);
-            const y = cy + size * Math.sin(angle);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.closePath();
-          ctx.stroke();
-        }
-      }
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(22, 22);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
-
-    /* =========================================================================
-       MODULE 1: gloves.js — Materiales PBR futuristas negro metálico + LED cyan
-       ========================================================================= */
-    const GloveMaterials = {
-      fabric: new THREE.MeshStandardMaterial({
-        color: 0x0e1420,
-        roughness: 0.58,
-        metalness: 0.35,
-      }),
-      armor: new THREE.MeshStandardMaterial({
-        color: 0x1a263a,
-        roughness: 0.28,
-        metalness: 0.75,
-      }),
-      circuit: new THREE.MeshStandardMaterial({
-        color: 0x00f0ff,
-        emissive: 0x00f0ff,
-        emissiveIntensity: 1.85,
-        roughness: 0.18,
-        metalness: 0.1,
-      }),
-      jointRing: new THREE.MeshStandardMaterial({
-        color: 0x00d9ff,
-        emissive: 0x00d9ff,
-        emissiveIntensity: 1.5,
-        roughness: 0.15,
-        metalness: 0.45,
-      }),
-      palmCore: new THREE.MeshBasicMaterial({
-        color: 0x00f0ff,
-        transparent: true,
-        opacity: 0.85,
-      }),
-      holoGlass: new THREE.MeshStandardMaterial({
-        color: 0x03182e,
-        emissive: 0x003b54,
-        emissiveIntensity: 0.55,
-        transparent: true,
-        opacity: 0.78,
-        roughness: 0.15,
-        metalness: 0.3,
-        side: THREE.DoubleSide,
-      }),
-      energyRing: new THREE.MeshBasicMaterial({
-        color: 0x00f0ff,
-        transparent: true,
-        opacity: 0.0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    };
-
-    /* =========================================================================
-       MODULE 2: hands.js — Manos 3D articuladas (5 dedos + muñeca + WebXR)
-       ========================================================================= */
-    const FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-
-    class SmartGloveHand {
-      constructor(handedness = 'left') {
-        this.handedness = handedness;
-        this.sign = handedness === 'left' ? 1 : -1;
-        this.root = new THREE.Group();
-        this.root.name = `SmartGlove_${handedness}`;
-
-        this.wristGroup = new THREE.Group();
-        this.root.add(this.wristGroup);
-
-        this.fingers = {};
-        this.tipWorldPos = {};
-        this.wristWorldPos = new THREE.Vector3();
-
-        this._buildAnatomy();
-      }
-
-      _buildAnatomy() {
-        // Muñequera cibernética futurista
-        const cuffGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.085, 24);
-        cuffGeo.rotateX(Math.PI / 2);
-        const cuff = new THREE.Mesh(cuffGeo, GloveMaterials.fabric);
-        cuff.position.set(0, -0.005, 0.055);
-        this.wristGroup.add(cuff);
-
-        const cuffRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.0385, 0.0025, 12, 32),
-          GloveMaterials.armor
-        );
-        cuffRing.position.set(0, -0.005, 0.024);
-        this.wristGroup.add(cuffRing);
-
-        const cuffLed = new THREE.Mesh(
-          new THREE.TorusGeometry(0.04, 0.0016, 12, 32),
-          GloveMaterials.circuit
-        );
-        cuffLed.position.set(0, -0.005, 0.038);
-        this.wristGroup.add(cuffLed);
-
-        // Palma anatómica y placas metálicas
-        const palm = new THREE.Mesh(
-          new THREE.BoxGeometry(0.082, 0.024, 0.088),
-          GloveMaterials.fabric
-        );
-        palm.position.set(0, 0, -0.035);
-        this.wristGroup.add(palm);
-
-        const armorPlate = new THREE.Mesh(
-          new THREE.BoxGeometry(0.068, 0.008, 0.062),
-          GloveMaterials.armor
-        );
-        armorPlate.position.set(0, 0.013, -0.032);
-        this.wristGroup.add(armorPlate);
-
-        // Núcleo de energía en la palma inferior
-        const coreDisc = new THREE.Mesh(
-          new THREE.CircleGeometry(0.014, 24),
-          GloveMaterials.palmCore
-        );
-        coreDisc.rotation.x = Math.PI / 2;
-        coreDisc.position.set(0, -0.0128, -0.035);
-        this.wristGroup.add(coreDisc);
-
-        // Líneas de circuito LED en el dorso
-        for (let i = -1; i <= 1; i++) {
-          const line = new THREE.Mesh(
-            new THREE.BoxGeometry(0.0026, 0.003, 0.068),
-            GloveMaterials.circuit
-          );
-          line.position.set(i * 0.018, 0.0175, -0.036);
-          this.wristGroup.add(line);
-        }
-
-        // Especificaciones anatómicas de los 5 dedos
-        const fingerSpecs = {
-          thumb: {
-            base: [this.sign * 0.044, -0.004, -0.012],
-            rotY: this.sign * -0.62,
-            rotZ: this.sign * -0.35,
-            lengths: [0.026, 0.024, 0.022],
-            radius: 0.0095,
-          },
-          index: {
-            base: [this.sign * 0.031, 0.002, -0.078],
-            rotY: 0,
-            rotZ: 0,
-            lengths: [0.038, 0.025, 0.021],
-            radius: 0.0088,
-          },
-          middle: {
-            base: [this.sign * 0.009, 0.004, -0.082],
-            rotY: 0,
-            rotZ: 0,
-            lengths: [0.042, 0.027, 0.022],
-            radius: 0.0092,
-          },
-          ring: {
-            base: [this.sign * -0.013, 0.002, -0.079],
-            rotY: 0,
-            rotZ: 0,
-            lengths: [0.039, 0.025, 0.021],
-            radius: 0.0086,
-          },
-          pinky: {
-            base: [this.sign * -0.033, -0.002, -0.072],
-            rotY: 0,
-            rotZ: 0,
-            lengths: [0.031, 0.021, 0.018],
-            radius: 0.0074,
-          },
-        };
-
-        FINGER_NAMES.forEach((name) => {
-          const spec = fingerSpecs[name];
-          const baseGroup = new THREE.Group();
-          baseGroup.position.set(...spec.base);
-          baseGroup.rotation.y = spec.rotY;
-          baseGroup.rotation.z = spec.rotZ;
-          this.wristGroup.add(baseGroup);
-
-          const segments = [];
-          let parent = baseGroup;
-
-          spec.lengths.forEach((len, idx) => {
-            const pivot = new THREE.Group();
-            parent.add(pivot);
-
-            const jointR = spec.radius * (1 - idx * 0.08);
-            const joint = new THREE.Mesh(
-              new THREE.SphereGeometry(jointR, 14, 14),
-              GloveMaterials.armor
-            );
-            pivot.add(joint);
-
-            const led = new THREE.Mesh(
-              new THREE.TorusGeometry(jointR * 1.04, 0.0011, 8, 20),
-              GloveMaterials.jointRing
-            );
-            pivot.add(led);
-
-            const phalanxGeo = new THREE.CapsuleGeometry(
-              jointR * 0.86,
-              Math.max(len - jointR * 1.2, 0.006),
-              6,
-              12
-            );
-            phalanxGeo.rotateX(Math.PI / 2);
-            const phalanx = new THREE.Mesh(
-              phalanxGeo,
-              idx === 0 ? GloveMaterials.fabric : GloveMaterials.armor
-            );
-            phalanx.position.set(0, 0, -len / 2);
-            pivot.add(phalanx);
-
-            const strip = new THREE.Mesh(
-              new THREE.BoxGeometry(0.0018, 0.0018, len * 0.65),
-              GloveMaterials.circuit
-            );
-            strip.position.set(0, jointR * 0.82, -len / 2);
-            pivot.add(strip);
-
-            const nextAnchor = new THREE.Group();
-            nextAnchor.position.set(0, 0, -len);
-            pivot.add(nextAnchor);
-
-            segments.push({ pivot, anchor: nextAnchor });
-            parent = nextAnchor;
-          });
-
-          const tipGlow = new THREE.Mesh(
-            new THREE.SphereGeometry(spec.radius * 0.54, 12, 12),
-            GloveMaterials.circuit
-          );
-          parent.add(tipGlow);
-
-          this.fingers[name] = { baseGroup, segments, tipNode: parent };
-          this.tipWorldPos[name] = new THREE.Vector3();
-        });
-      }
-
-      setFingerCurl(name, curl) {
-        const f = this.fingers[name];
-        if (!f) return;
-        const clamped = THREE.MathUtils.clamp(curl, 0, 1);
-        f.segments.forEach((seg, idx) => {
-          const factor = idx === 0 ? 1.05 : idx === 1 ? 1.2 : 0.95;
-          seg.pivot.rotation.x = -clamped * factor;
-        });
-      }
-
-      setPose(poseName) {
-        if (poseName === 'open') {
-          FINGER_NAMES.forEach((n) => this.setFingerCurl(n, 0.08));
-        } else if (poseName === 'fist') {
-          FINGER_NAMES.forEach((n) => this.setFingerCurl(n, 0.94));
-        } else if (poseName === 'pinch') {
-          this.setFingerCurl('thumb', 0.68);
-          this.setFingerCurl('index', 0.78);
-          this.setFingerCurl('middle', 0.18);
-          this.setFingerCurl('ring', 0.14);
-          this.setFingerCurl('pinky', 0.12);
-        } else if (poseName === 'point') {
-          this.setFingerCurl('thumb', 0.48);
-          this.setFingerCurl('index', 0.02);
-          this.setFingerCurl('middle', 0.92);
-          this.setFingerCurl('ring', 0.94);
-          this.setFingerCurl('pinky', 0.96);
-        }
-      }
-
-      updateTipPositions() {
-        this.root.updateMatrixWorld(true);
-        this.wristGroup.getWorldPosition(this.wristWorldPos);
-        FINGER_NAMES.forEach((n) => {
-          this.fingers[n].tipNode.getWorldPosition(this.tipWorldPos[n]);
-        });
-      }
-
-      // Sincronización con WebXR Hand Tracking (25 articulaciones reales)
-      updateFromXRHand(frame, referenceSpace, xrHand) {
-        if (!xrHand || !frame.getJointPose) return false;
-        const wristSpace = xrHand.get('wrist');
-        if (!wristSpace) return false;
-        const wristPose = frame.getJointPose(wristSpace, referenceSpace);
-        if (!wristPose) return false;
-
-        // En modo VR, root queda en (0,0,0) y wristGroup sigue la pose real en metros
-        this.root.position.set(0, 0, 0);
-        this.root.rotation.set(0, 0, 0);
-        this.wristGroup.position.copy(wristPose.transform.position);
-        this.wristGroup.quaternion.copy(wristPose.transform.orientation);
-
-        const wPos = new THREE.Vector3().copy(wristPose.transform.position);
-        FINGER_NAMES.forEach((name) => {
-          const tipSpace = xrHand.get(`${name}-tip`);
-          if (tipSpace) {
-            const tipPose = frame.getJointPose(tipSpace, referenceSpace);
-            if (tipPose) {
-              const tPos = new THREE.Vector3().copy(tipPose.transform.position);
-              const dist = tPos.distanceTo(wPos);
-              const curl = THREE.MathUtils.clamp(1 - (dist - 0.065) / 0.105, 0, 1);
-              this.setFingerCurl(name, curl);
-              this.tipWorldPos[name].copy(tPos);
-            }
-          }
-        });
-        return true;
-      }
-
-      // Fallback para controles Meta Quest 3 Touch Plus
-      updateFromControllerGrip(gripObj, gamepad) {
-        this.root.position.set(0, 0, 0);
-        this.root.rotation.set(0, 0, 0);
-        gripObj.getWorldPosition(this.wristGroup.position);
-        gripObj.getWorldQuaternion(this.wristGroup.quaternion);
-
-        if (gamepad && gamepad.buttons) {
-          const trigger = gamepad.buttons[0]?.value || 0;
-          const squeeze = gamepad.buttons[1]?.value || 0;
-          this.setFingerCurl('index', trigger * 0.9);
-          this.setFingerCurl('thumb', Math.max(trigger * 0.5, squeeze * 0.5));
-          this.setFingerCurl('middle', squeeze * 0.95);
-          this.setFingerCurl('ring', squeeze * 0.95);
-          this.setFingerCurl('pinky', squeeze * 0.95);
-        } else {
-          this.setPose('open');
-        }
-        this.updateTipPositions();
-      }
-    }
-
-    /* =========================================================================
-       MODULE 3: wrist-menu.js — Menú circular holográfico tipo smartwatch
-       ========================================================================= */
-    const MENU_OPTIONS = [
-      { id: 'inicio', label: 'Inicio', icon: '⌂', desc: 'Panel central holográfico y diagnóstico del sistema.' },
-      { id: 'navegacion', label: 'Navegación', icon: '◎', desc: 'Mapa espacial 3D y puntos de teletransporte.' },
-      { id: 'aplicaciones', label: 'Aplicaciones', icon: '▦', desc: 'Lanzador rápido de utilidades XR conectadas.' },
-      { id: 'objetos', label: 'Objetos', icon: '◇', desc: 'Catálogo de objetos virtuales interactivos 3D.' },
-      { id: 'herramientas', label: 'Herramientas', icon: '⚙', desc: 'Medición láser, escáner biométrico y calibración.' },
-      { id: 'configuracion', label: 'Ajustes', icon: '✦', desc: 'Sensibilidad háptica, brillo LED y WebXR.' },
-    ];
-
-    class HolographicWristMenu {
-      constructor(parentWristGroup) {
-        this.isOpen = false;
-        this.isAnimating = false;
-        this.activeOption = null;
-        this.hoveredButton = null;
-
-        this.anchor = new THREE.Group();
-        this.anchor.name = 'HolographicSmartwatch';
-        this.anchor.position.set(0, 0.046, 0.026);
-        this.anchor.rotation.x = -Math.PI * 0.42;
-        parentWristGroup.add(this.anchor);
-
-        this.buttons = [];
-        this.activatorWorldPos = new THREE.Vector3();
-        this._buildMenu();
-      }
-
-      _buildMenu() {
-        // Base compacta y nodo activador táctil (siempre visible)
-        const baseRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.026, 0.0024, 16, 40),
-          GloveMaterials.armor
-        );
-        this.anchor.add(baseRing);
-
-        this.outerGlowRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.029, 0.002, 16, 48),
-          GloveMaterials.circuit.clone()
-        );
-        this.anchor.add(this.outerGlowRing);
-
-        // Nodo activador central para tocar con el índice derecho en VR
-        this.activatorNode = new THREE.Mesh(
-          new THREE.SphereGeometry(0.011, 16, 16),
-          new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.75 })
-        );
-        this.activatorNode.position.z = 0.004;
-        this.anchor.add(this.activatorNode);
-
-        // Anillo de energía expansivo (GSAP)
-        this.energyWave = new THREE.Mesh(
-          new THREE.RingGeometry(0.028, 0.044, 48),
-          GloveMaterials.energyRing.clone()
-        );
-        this.energyWave.position.z = 0.001;
-        this.anchor.add(this.energyWave);
-
-        // Anillo de confirmación al seleccionar una opción
-        this.confirmRing = new THREE.Mesh(
-          new THREE.RingGeometry(0.11, 0.125, 48),
-          GloveMaterials.energyRing.clone()
-        );
-        this.confirmRing.position.z = 0.015;
-        this.anchor.add(this.confirmRing);
-
-        // Dial holográfico principal
-        this.dialGroup = new THREE.Group();
-        this.dialGroup.scale.set(0.28, 0.28, 0.28);
-        this.dialGroup.position.z = 0.006;
-        this.anchor.add(this.dialGroup);
-
-        const glassDisc = new THREE.Mesh(
-          new THREE.CircleGeometry(0.118, 48),
-          GloveMaterials.holoGlass
-        );
-        this.dialGroup.add(glassDisc);
-
-        this.dialOuterRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.119, 0.003, 16, 64),
-          GloveMaterials.circuit.clone()
-        );
-        this.dialOuterRing.material.transparent = true;
-        this.dialOuterRing.material.opacity = 0;
-        this.dialGroup.add(this.dialOuterRing);
-
-        this.centerTex = createTextSpriteTexture('CORE', 'STANDBY', '◈');
-        this.centerSprite = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.095, 0.048),
-          new THREE.MeshBasicMaterial({ map: this.centerTex, transparent: true, opacity: 0.92, depthWrite: false })
-        );
-        this.centerSprite.position.z = 0.007;
-        this.dialGroup.add(this.centerSprite);
-
-        // 6 botones radiales
-        const radius = 0.078;
-        MENU_OPTIONS.forEach((opt, i) => {
-          const angle = (i / MENU_OPTIONS.length) * Math.PI * 2 + Math.PI / 2;
-          const targetX = Math.cos(angle) * radius;
-          const targetY = Math.sin(angle) * radius;
-
-          const btnGroup = new THREE.Group();
-          btnGroup.position.set(0, 0, 0.008);
-          btnGroup.scale.set(0.01, 0.01, 0.01);
-          btnGroup.userData = { option: opt, targetX, targetY };
-
-          const bgMat = new THREE.MeshStandardMaterial({
-            color: 0x062138,
-            emissive: 0x004e66,
-            emissiveIntensity: 0.7,
-            transparent: true,
-            opacity: 0,
-            roughness: 0.25,
-            metalness: 0.5,
-          });
-          const bgMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.005, 28), bgMat);
-          bgMesh.rotation.x = Math.PI / 2;
-          bgMesh.userData.isMenuButton = true;
-          bgMesh.userData.buttonGroup = btnGroup;
-          btnGroup.add(bgMesh);
-
-          const rimMat = new THREE.MeshBasicMaterial({
-            color: 0x00f0ff,
-            transparent: true,
-            opacity: 0,
-          });
-          const rimMesh = new THREE.Mesh(new THREE.TorusGeometry(0.0265, 0.0015, 12, 32), rimMat);
-          btnGroup.add(rimMesh);
-
-          const tex = createTextSpriteTexture(opt.label, '', opt.icon);
-          const labelMat = new THREE.MeshBasicMaterial({
-            map: tex,
-            transparent: true,
-            opacity: 0,
-            depthWrite: false,
-          });
-          const labelMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 0.023), labelMat);
-          labelMesh.position.z = 0.004;
-          btnGroup.add(labelMesh);
-
-          this.dialGroup.add(btnGroup);
-          this.buttons.push({
-            group: btnGroup,
-            bgMesh,
-            bgMat,
-            rimMesh,
-            rimMat,
-            labelMat,
-            option: opt,
-            targetX,
-            targetY,
-          });
-        });
-      }
-
-      setCenterReadout(title, sub = 'ACTIVO', icon = '◈') {
-        const newTex = createTextSpriteTexture(title, sub, icon);
-        this.centerSprite.material.map.dispose();
-        this.centerSprite.material.map = newTex;
-        this.centerSprite.material.needsUpdate = true;
-      }
-
-      getActivatorWorldPos() {
-        this.activatorNode.getWorldPosition(this.activatorWorldPos);
-        return this.activatorWorldPos;
-      }
-    }
-
-    /* =========================================================================
-       MODULE 4: animations.js — Animaciones GSAP de despliegue, cierre y pulso
-       ========================================================================= */
-    const MenuAnimations = {
-      open(menu, onComplete) {
-        if (menu.isAnimating || menu.isOpen) return;
-        menu.isAnimating = true;
-        menu.isOpen = true;
-
-        const tl = gsap.timeline({
-          onComplete: () => {
-            menu.isAnimating = false;
-            if (onComplete) onComplete();
-          },
-        });
-
-        tl.to(menu.outerGlowRing.material, { emissiveIntensity: 3.6, duration: 0.22, ease: 'power2.out' });
-        tl.fromTo(
-          menu.energyWave.scale,
-          { x: 0.8, y: 0.8, z: 1 },
-          { x: 3.4, y: 3.4, z: 1, duration: 0.52, ease: 'expo.out' },
-          '-=0.14'
-        );
-        tl.fromTo(
-          menu.energyWave.material,
-          { opacity: 0.9 },
-          { opacity: 0, duration: 0.52, ease: 'power2.out' },
-          '<'
-        );
-        tl.to(menu.dialGroup.scale, { x: 1, y: 1, z: 1, duration: 0.48, ease: 'back.out(1.4)' }, '-=0.38');
-        tl.to(menu.dialOuterRing.material, { opacity: 1, duration: 0.32, ease: 'power2.out' }, '<');
-
-        menu.buttons.forEach((btn, idx) => {
-          tl.to(
-            btn.group.position,
-            { x: btn.targetX, y: btn.targetY, z: 0.012, duration: 0.4, ease: 'back.out(1.6)' },
-            `-=${idx === 0 ? 0.24 : 0.34}`
-          );
-          tl.to(btn.group.scale, { x: 1, y: 1, z: 1, duration: 0.34, ease: 'back.out(1.5)' }, '<');
-          tl.to(btn.bgMat, { opacity: 0.9, duration: 0.24 }, '<');
-          tl.to(btn.rimMat, { opacity: 0.95, duration: 0.24 }, '<');
-          tl.to(btn.labelMat, { opacity: 1, duration: 0.26 }, '<+0.04');
-        });
-      },
-
-      close(menu, onComplete) {
-        if (menu.isAnimating || !menu.isOpen) return;
-        menu.isAnimating = true;
-        menu.isOpen = false;
-
-        const tl = gsap.timeline({
-          onComplete: () => {
-            menu.isAnimating = false;
-            if (onComplete) onComplete();
-          },
-        });
-
-        menu.buttons.forEach((btn) => {
-          tl.to(btn.group.position, { x: 0, y: 0, z: 0.008, duration: 0.24, ease: 'power2.in' }, 0);
-          tl.to(btn.group.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.22, ease: 'power2.in' }, 0);
-          tl.to([btn.bgMat, btn.rimMat, btn.labelMat], { opacity: 0, duration: 0.18 }, 0);
-        });
-
-        tl.to(menu.dialOuterRing.material, { opacity: 0, duration: 0.2 }, 0.1);
-        tl.to(menu.dialGroup.scale, { x: 0.28, y: 0.28, z: 0.28, duration: 0.32, ease: 'power3.inOut' }, 0.1);
-        tl.to(menu.outerGlowRing.material, { emissiveIntensity: 1.85, duration: 0.24 }, 0.2);
-      },
-
-      pulseButton(btn, menu) {
-        gsap.fromTo(
-          btn.group.scale,
-          { x: 1.26, y: 1.26, z: 1.26 },
-          { x: 1.0, y: 1.0, z: 1.0, duration: 0.32, ease: 'elastic.out(1, 0.5)' }
-        );
-        if (menu && menu.confirmRing) {
-          gsap.fromTo(
-            menu.confirmRing.scale,
-            { x: 0.85, y: 0.85, z: 1 },
-            { x: 1.35, y: 1.35, z: 1, duration: 0.45, ease: 'power2.out' }
-          );
-          gsap.fromTo(
-            menu.confirmRing.material,
-            { opacity: 0.9 },
-            { opacity: 0, duration: 0.45, ease: 'power2.out' }
-          );
-        }
-      },
-    };
-
-    /* =========================================================================
-       MODULE 5: gestures.js — Detección de Pinch y contacto entre dedos
-       ========================================================================= */
-    function detectHandGestures(hand) {
-      hand.updateTipPositions();
-      const thumb = hand.tipWorldPos.thumb;
-      const index = hand.tipWorldPos.index;
-      const middle = hand.tipWorldPos.middle;
-
-      const pinchDist = thumb.distanceTo(index);
-      const middleContactDist = thumb.distanceTo(middle);
-
-      return {
-        isPinching: pinchDist < 0.028,
-        pinchDist,
-        isMiddleContact: middleContactDist < 0.032,
-      };
-    }
-
-    /* =========================================================================
-       MODULE 6: main.js — Escena 360° escala humana, WebXR y bucle principal
-       ========================================================================= */
-    const container = document.getElementById('canvas-container');
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+    const logEl = document.getElementById('debug-log');
+    const statusBadge = document.getElementById('status-badge');
+    const setLog = (msg) => { logEl.textContent = msg; };
+
+    /* ============================================================
+     * 1. ESCENA, CÁMARA Y RENDERIZADOR (BLINDADO PARA QUEST 3)
+     * ============================================================ */
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x030812);
-    scene.fog = new THREE.FogExp2(0x030812, 0.055);
+    scene.fog = new THREE.FogExp2(0x030812, 0.08);
 
-    // Cámara a altura humana en escritorio mirando las manos en (0, 1.25, -0.35)
-    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.02, 60);
-    camera.position.set(0, 1.46, 0.36);
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.02, 50);
+    camera.position.set(0, 1.35, 0.65);
 
-    // CRITICAL WEBXR FIX: alpha: false, clearColor explícito, local-floor, sin post-procesado
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
-      powerPreference: 'high-performance',
+      powerPreference: 'high-performance'
     });
-    renderer.setClearColor(0x030812, 1);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x030812, 1);
     renderer.xr.enabled = true;
     renderer.xr.setReferenceSpaceType('local-floor');
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
-    container.appendChild(renderer.domElement);
+
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    // VRButton oficial con hand-tracking como feature opcional
+    const vrButton = VRButton.createButton(renderer, {
+      optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+    });
+    document.body.appendChild(vrButton);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.15, -0.35);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.target.set(0, 1.25, -0.35);
-    controls.minDistance = 0.22;
-    controls.maxDistance = 3.2;
+    controls.maxDistance = 4.5;
+    controls.minDistance = 0.25;
+    controls.update();
 
-    // Iluminación completa para que los materiales PBR oscuros brillen en VR y Escritorio
-    const hemiLight = new THREE.HemisphereLight(0x66d9ff, 0x09162b, 1.15);
-    scene.add(hemiLight);
+    /* ============================================================
+     * 2. ILUMINACIÓN Y ENTORNO 360° A ESCALA HUMANA (METROS)
+     * ============================================================ */
+    scene.add(new THREE.HemisphereLight(0x88e8ff, 0x051020, 1.3));
+    const keyLight = new THREE.DirectionalLight(0x00f0ff, 2.0);
+    keyLight.position.set(2, 4, 2);
+    scene.add(keyLight);
 
-    const ambientLight = new THREE.AmbientLight(0x285680, 1.25);
-    scene.add(ambientLight);
+    const rimLight = new THREE.DirectionalLight(0x1b66ff, 1.1);
+    rimLight.position.set(-2, 2.5, -2);
+    scene.add(rimLight);
 
-    const dirLight = new THREE.DirectionalLight(0xa8f0ff, 2.2);
-    dirLight.position.set(2, 4, 2.5);
-    scene.add(dirLight);
+    // Suelo holográfico
+    const grid = new THREE.GridHelper(12, 24, 0x00f0ff, 0x0b2a45);
+    grid.position.y = 0;
+    scene.add(grid);
 
-    const cyanPoint1 = new THREE.PointLight(0x00f0ff, 3.2, 8);
-    cyanPoint1.position.set(-1.2, 2.0, -0.8);
-    scene.add(cyanPoint1);
+    const ringGeo = new THREE.RingGeometry(1.1, 1.14, 64);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+    const floorRing = new THREE.Mesh(ringGeo, ringMat);
+    floorRing.rotation.x = -Math.PI / 2;
+    floorRing.position.y = 0.005;
+    scene.add(floorRing);
 
-    const bluePoint2 = new THREE.PointLight(0x0077ff, 2.5, 8);
-    bluePoint2.position.set(1.5, 1.6, 1.0);
-    scene.add(bluePoint2);
-
-    // -------------------------------------------------------------------------
-    // ENTORNO 360° A ESCALA HUMANA (Suelo en y = 0)
-    // -------------------------------------------------------------------------
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 24),
-      new THREE.MeshStandardMaterial({
-        map: createHexGridTexture(),
-        roughness: 0.4,
-        metalness: 0.65,
-      })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = 0;
-    scene.add(floor);
-
-    // Anillos concéntricos de energía en el suelo (y = 0.01)
-    [1.1, 2.3, 3.5].forEach((r, idx) => {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r - 0.015, r + 0.015, 64),
-        new THREE.MeshBasicMaterial({
-          color: 0x00f0ff,
-          transparent: true,
-          opacity: 0.45 - idx * 0.1,
-          side: THREE.DoubleSide,
-        })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.01;
-      scene.add(ring);
-    });
-
-    // Pilares y arcos holográficos 360° a radio 3.5m alrededor del usuario
-    const pillarGroup = new THREE.Group();
-    const pillarCount = 8;
-    const pillarRadius = 3.5;
-    for (let i = 0; i < pillarCount; i++) {
-      const angle = (i / pillarCount) * Math.PI * 2;
-      const px = Math.cos(angle) * pillarRadius;
-      const pz = Math.sin(angle) * pillarRadius;
-
-      const pillar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 3.2, 0.14),
-        new THREE.MeshStandardMaterial({
-          color: 0x0a1729,
-          roughness: 0.3,
-          metalness: 0.8,
-        })
-      );
-      pillar.position.set(px, 1.6, pz);
-      pillar.lookAt(0, 1.6, 0);
-      pillarGroup.add(pillar);
-
-      // Tira LED vertical en cada pilar
-      const ledStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.03, 2.9, 0.02),
-        GloveMaterials.circuit
-      );
-      ledStrip.position.set(
-        Math.cos(angle) * (pillarRadius - 0.08),
-        1.6,
-        Math.sin(angle) * (pillarRadius - 0.08)
-      );
-      ledStrip.lookAt(0, 1.6, 0);
-      pillarGroup.add(ledStrip);
+    // Pilares holográficos alrededor del usuario
+    const pillarGeo = new THREE.CylinderGeometry(0.015, 0.015, 3.2, 8);
+    const pillarMat = new THREE.MeshBasicMaterial({ color: 0x00c8ff, transparent: true, opacity: 0.28 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const p = new THREE.Mesh(pillarGeo, pillarMat);
+      p.position.set(Math.cos(a) * 3.5, 1.6, Math.sin(a) * 3.5);
+      scene.add(p);
     }
 
-    // Anillo superior flotante conectando los pilares
-    const topHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(pillarRadius, 0.025, 12, 64),
-      GloveMaterials.circuit
-    );
-    topHalo.rotation.x = Math.PI / 2;
-    topHalo.position.y = 3.2;
-    pillarGroup.add(topHalo);
-    scene.add(pillarGroup);
-
-    // Partículas holográficas discretas en volumen 7m x 4m x 7m
-    const particleCount = 240;
+    // Partículas holográficas discretas
+    const pCount = 260;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 6;
+      pPos[i * 3 + 1] = Math.random() * 3.2 + 0.2;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 6;
+    }
     const pGeo = new THREE.BufferGeometry();
-    const pPos = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i++) {
-      pPos[i * 3] = (Math.random() - 0.5) * 7.0;
-      pPos[i * 3 + 1] = Math.random() * 4.0 + 0.1;
-      pPos[i * 3 + 2] = (Math.random() - 0.5) * 7.0;
-    }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     const particles = new THREE.Points(
       pGeo,
-      new THREE.PointsMaterial({
-        color: 0x00f0ff,
-        size: 0.018,
-        transparent: true,
-        opacity: 0.65,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+      new THREE.PointsMaterial({ color: 0x00f0ff, size: 0.022, transparent: true, opacity: 0.65 })
     );
     scene.add(particles);
 
-    // -------------------------------------------------------------------------
-    // GUANTES INTELIGENTES Y MENÚ EN MUÑECA IZQUIERDA
-    // -------------------------------------------------------------------------
-    const leftHand = new SmartGloveHand('left');
-    const rightHand = new SmartGloveHand('right');
+    /* ============================================================
+     * 3. MÓDULO DE GUANTES CIBERNÉTICOS (gloves.js)
+     * ============================================================ */
+    const matArmor = new THREE.MeshStandardMaterial({
+      color: 0x0a1019,
+      metalness: 0.82,
+      roughness: 0.24
+    });
 
-    // Posición natural en escritorio (y = 1.25m, z = -0.35m)
-    function setDesktopHandPositions() {
-      leftHand.wristGroup.position.set(0, 0, 0);
-      leftHand.wristGroup.quaternion.identity();
-      rightHand.wristGroup.position.set(0, 0, 0);
-      rightHand.wristGroup.quaternion.identity();
+    const matMetal = new THREE.MeshStandardMaterial({
+      color: 0x1b2b3d,
+      metalness: 0.9,
+      roughness: 0.18
+    });
 
-      leftHand.root.position.set(-0.18, 1.25, -0.35);
-      leftHand.root.rotation.set(0.24, 0.34, -0.18);
+    const matCyan = new THREE.MeshBasicMaterial({
+      color: 0x00f0ff,
+      transparent: true,
+      opacity: 0.92
+    });
 
-      rightHand.root.position.set(0.18, 1.26, -0.33);
-      rightHand.root.rotation.set(0.2, -0.34, 0.14);
-    }
-    setDesktopHandPositions();
-
-    scene.add(leftHand.root);
-    scene.add(rightHand.root);
-
-    const wristMenu = new HolographicWristMenu(leftHand.wristGroup);
-
-    // -------------------------------------------------------------------------
-    // REGISTRO DE CONTROLES Y MANOS WEBXR (Meta Quest 3)
-    // -------------------------------------------------------------------------
-    const xrInputs = {
-      left: { grip: null, controller: null, inputSource: null, hand: null },
-      right: { grip: null, controller: null, inputSource: null, hand: null },
+    const FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+    const XR_JOINTS = {
+      thumb: ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
+      index: ['index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip'],
+      middle: ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip'],
+      ring: ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal', 'ring-finger-tip'],
+      pinky: ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip']
     };
 
-    for (let i = 0; i < 2; i++) {
-      const controller = renderer.xr.getController(i);
-      const grip = renderer.xr.getControllerGrip(i);
-      const hand = renderer.xr.getHand(i);
+    function createGlove(handedness) {
+      const sign = handedness === 'left' ? 1 : -1;
+      const root = new THREE.Group();
+      const fingers = {};
 
-      scene.add(controller);
-      scene.add(grip);
-      scene.add(hand);
+      // Muñeca / brazalete
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.075, 18), matArmor);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(0, 0, 0.055);
+      root.add(cuff);
 
-      controller.addEventListener('connected', (event) => {
-        const side = event.data?.handedness;
-        if (side === 'left' || side === 'right') {
-          xrInputs[side].controller = controller;
-          xrInputs[side].grip = grip;
-          xrInputs[side].inputSource = event.data;
-          xrInputs[side].hand = hand;
-        }
-      });
+      const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.0385, 0.0022, 8, 28), matCyan);
+      cuffRing.position.set(0, 0, 0.025);
+      root.add(cuffRing);
 
-      controller.addEventListener('disconnected', () => {
-        ['left', 'right'].forEach((side) => {
-          if (xrInputs[side].controller === controller) {
-            xrInputs[side].controller = null;
-            xrInputs[side].grip = null;
-            xrInputs[side].inputSource = null;
-            xrInputs[side].hand = null;
-          }
+      // Palma
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.022, 0.088), matArmor);
+      palm.position.set(0, 0, -0.025);
+      root.add(palm);
+
+      const palmStrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.004, 0.006), matCyan);
+      palmStrip.position.set(0, 0.012, -0.018);
+      root.add(palmStrip);
+
+      // 5 dedos articulados
+      const defs = [
+        { name: 'thumb',  x: sign * 0.044, z: -0.015, yaw: -sign * 0.55, segs: [0.028, 0.024, 0.02] },
+        { name: 'index',  x: sign * 0.028, z: -0.072, yaw: 0, segs: [0.034, 0.023, 0.018] },
+        { name: 'middle', x: sign * 0.009, z: -0.076, yaw: 0, segs: [0.038, 0.026, 0.019] },
+        { name: 'ring',   x: -sign * 0.01, z: -0.072, yaw: 0, segs: [0.035, 0.024, 0.018] },
+        { name: 'pinky',  x: -sign * 0.029, z: -0.064, yaw: 0, segs: [0.028, 0.02, 0.015] }
+      ];
+
+      defs.forEach((d) => {
+        const base = new THREE.Group();
+        base.position.set(d.x, 0, d.z);
+        base.rotation.y = d.yaw;
+        root.add(base);
+
+        const joints = [];
+        let parent = base;
+        d.segs.forEach((len, idx) => {
+          const jGroup = new THREE.Group();
+          if (idx > 0) jGroup.position.set(0, 0, -d.segs[idx - 1]);
+          parent.add(jGroup);
+
+          const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.0082 - idx * 0.001, 10, 10), matMetal);
+          jGroup.add(knuckle);
+
+          const bone = new THREE.Mesh(new THREE.BoxGeometry(0.0135 - idx * 0.0015, 0.012 - idx * 0.001, len), matArmor);
+          bone.position.set(0, 0, -len / 2);
+          jGroup.add(bone);
+
+          const led = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.0025, len * 0.8), matCyan);
+          led.position.set(0, 0.0068 - idx * 0.0005, -len / 2);
+          jGroup.add(led);
+
+          joints.push(jGroup);
+          parent = jGroup;
         });
+
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 8), matCyan);
+        tip.position.set(0, 0, -d.segs[d.segs.length - 1]);
+        parent.add(tip);
+
+        fingers[d.name] = { base, joints, tip };
       });
+
+      // Posición inicial para escritorio
+      root.position.set(handedness === 'left' ? -0.17 : 0.17, 1.15, -0.35);
+      return { root, fingers, handedness };
     }
 
-    // -------------------------------------------------------------------------
-    // UI & ESTADO DE SIMULACIÓN
-    // -------------------------------------------------------------------------
-    let isFist = false;
-    let isPointingRight = false;
-    let isSimPinch = false;
+    const leftGlove = createGlove('left');
+    const rightGlove = createGlove('right');
+    scene.add(leftGlove.root, rightGlove.root);
+
+    /* ============================================================
+     * 4. MENÚ CIRCULAR HOLOGRÁFICO EN MUÑECA IZQUIERDA (wrist-menu.js)
+     * ============================================================ */
+    const MENU_OPTIONS = ['Inicio', 'Navegación', 'Apps', 'Objetos', 'Tools', 'Config'];
+    const wristMenu = new THREE.Group();
+    wristMenu.position.set(0, 0.048, 0.055);
+    leftGlove.root.add(wristMenu);
+
+    const watchBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.025, 0.008, 32),
+      new THREE.MeshBasicMaterial({ color: 0x051426, transparent: true, opacity: 0.78 })
+    );
+    wristMenu.add(watchBase);
+
+    const borderRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.023, 0.002, 10, 40),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.65 })
+    );
+    borderRing.rotation.x = Math.PI / 2;
+    borderRing.position.y = 0.005;
+    wristMenu.add(borderRing);
+
+    const energyRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.032, 0.0028, 10, 48),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0 })
+    );
+    energyRing.rotation.x = Math.PI / 2;
+    energyRing.position.y = 0.014;
+    wristMenu.add(energyRing);
+
+    const menuPanel = new THREE.Group();
+    menuPanel.position.y = 0.05;
+    menuPanel.scale.set(0.001, 0.001, 0.001);
+    wristMenu.add(menuPanel);
+
+    const holoDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.11, 48),
+      new THREE.MeshBasicMaterial({ color: 0x031124, transparent: true, opacity: 0.62, side: THREE.DoubleSide })
+    );
+    holoDisc.rotation.x = -Math.PI / 2;
+    menuPanel.add(holoDisc);
+
+    function createTextSprite(text, color = '#e6fbff') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.14)';
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 4;
+      ctx.roundRect(10, 14, 236, 68, 22);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = 'bold 34px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 49);
+      const tex = new THREE.CanvasTexture(canvas);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0 }));
+      sprite.scale.set(0.068, 0.025, 1);
+      return sprite;
+    }
+
+    const menuButtons = [];
+    MENU_OPTIONS.forEach((label, i) => {
+      const angle = (i / MENU_OPTIONS.length) * Math.PI * 2 - Math.PI / 2;
+      const r = 0.072;
+      const btnGroup = new THREE.Group();
+      btnGroup.position.set(0, 0.008, 0);
+      btnGroup.userData = {
+        label,
+        targetX: Math.cos(angle) * r,
+        targetZ: Math.sin(angle) * r,
+        hovered: false
+      };
+
+      const node = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.011, 0),
+        new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0 })
+      );
+      btnGroup.add(node);
+
+      const sprite = createTextSprite(label);
+      sprite.position.set(0, 0.026, 0);
+      btnGroup.add(sprite);
+
+      btnGroup.userData.node = node;
+      btnGroup.userData.sprite = sprite;
+      menuButtons.push(btnGroup);
+      menuPanel.add(btnGroup);
+    });
+
+    /* ============================================================
+     * 5. ANIMACIONES GSAP (animations.js)
+     * ============================================================ */
+    let menuOpen = false;
+    function toggleMenu(forceState) {
+      menuOpen = typeof forceState === 'boolean' ? forceState : !menuOpen;
+      statusBadge.textContent = menuOpen ? 'Estado: Menú desplegado' : 'Estado: Menú cerrado';
+      document.getElementById('btn-toggle-menu').classList.toggle('active', menuOpen);
+
+      gsap.killTweensOf([borderRing.scale, energyRing.scale, energyRing.material, menuPanel.scale, menuPanel.rotation]);
+      const tl = gsap.timeline();
+
+      if (menuOpen) {
+        tl.to(borderRing.scale, { x: 1.25, y: 1.25, z: 1.25, duration: 0.18 })
+          .fromTo(energyRing.scale, { x: 0.5, y: 0.5, z: 0.5 }, { x: 3.4, y: 3.4, z: 3.4, duration: 0.45, ease: 'power2.out' }, 0)
+          .fromTo(energyRing.material, { opacity: 0.95 }, { opacity: 0, duration: 0.5 }, 0)
+          .to(menuPanel.scale, { x: 1, y: 1, z: 1, duration: 0.42, ease: 'back.out(1.6)' }, 0.08)
+          .fromTo(menuPanel.rotation, { y: -0.9 }, { y: 0, duration: 0.45, ease: 'power3.out' }, 0.08);
+
+        menuButtons.forEach((b, i) => {
+          gsap.to(b.position, {
+            x: b.userData.targetX,
+            z: b.userData.targetZ,
+            duration: 0.38,
+            delay: 0.12 + i * 0.055,
+            ease: 'back.out(1.4)'
+          });
+          gsap.to(b.userData.node.material, { opacity: 0.95, duration: 0.25, delay: 0.12 + i * 0.055 });
+          gsap.to(b.userData.sprite.material, { opacity: 1, duration: 0.25, delay: 0.18 + i * 0.055 });
+        });
+      } else {
+        menuButtons.forEach((b, i) => {
+          gsap.to(b.position, { x: 0, z: 0, duration: 0.24, delay: i * 0.025, ease: 'power2.in' });
+          gsap.to(b.userData.node.material, { opacity: 0, duration: 0.18 });
+          gsap.to(b.userData.sprite.material, { opacity: 0, duration: 0.18 });
+        });
+        tl.to(menuPanel.scale, { x: 0.001, y: 0.001, z: 0.001, duration: 0.32, ease: 'power2.in' }, 0.1)
+          .to(borderRing.scale, { x: 1, y: 1, z: 1, duration: 0.25 }, 0.15);
+      }
+    }
+
+    /* ============================================================
+     * 6. WEBXR HAND TRACKING + CONTROLES TOUCH PLUS (hands.js)
+     * ============================================================ */
+    const handLeft = renderer.xr.getHand(0);
+    const handRight = renderer.xr.getHand(1);
+    const ctrlLeft = renderer.xr.getController(0);
+    const ctrlRight = renderer.xr.getController(1);
+    scene.add(handLeft, handRight, ctrlLeft, ctrlRight);
+
+    // Fallback: pulsar trigger en control izquierdo abre el menú
+    ctrlLeft.addEventListener('selectstart', () => toggleMenu());
+
+    const tmpVecA = new THREE.Vector3();
+    const tmpVecB = new THREE.Vector3();
+    const tmpMat = new THREE.Matrix4();
+    let lastPinchToggle = 0;
+
+    function applyXRHandToGlove(xrHand, xrCtrl, glove) {
+      const wrist = xrHand.joints && xrHand.joints['wrist'];
+      if (wrist && wrist.visible) {
+        glove.root.position.copy(wrist.position);
+        glove.root.quaternion.copy(wrist.quaternion);
+        return true;
+      }
+      // Fallback: si no hay hand tracking activo, acoplar al mando Touch Plus
+      if (xrCtrl) {
+        glove.root.position.copy(xrCtrl.position);
+        glove.root.quaternion.copy(xrCtrl.quaternion);
+      }
+      return false;
+    }
+
+    /* ============================================================
+     * 7. GESTOS E INTERACCIÓN (gestures.js / interactions.js)
+     * ============================================================ */
+    function isPinching(xrHand) {
+      const t = xrHand.joints && xrHand.joints['thumb-tip'];
+      const i = xrHand.joints && xrHand.joints['index-finger-tip'];
+      if (!t || !i || !t.visible || !i.visible) return false;
+      t.getWorldPosition(tmpVecA);
+      i.getWorldPosition(tmpVecB);
+      return tmpVecA.distanceTo(tmpVecB) < 0.025;
+    }
+
     let lastSelectTime = 0;
-    let lastMenuToggleTime = 0;
-    let prevLeftBtnPressed = false;
-
-    const uiMenuState = document.getElementById('menu-state-label');
-    const uiActiveOpt = document.getElementById('active-option-label');
-    const uiModulePreview = document.getElementById('module-preview');
-    const uiGestureL = document.getElementById('gesture-left');
-    const uiGestureR = document.getElementById('gesture-right');
-    const uiInteraction = document.getElementById('interaction-status');
-    const toast = document.getElementById('hud-toast');
-    const toastText = document.getElementById('hud-toast-text');
-    const xrBanner = document.getElementById('xr-banner');
-    const xrBannerText = document.getElementById('xr-banner-text');
-    let toastTimer = null;
-
-    document.getElementById('xr-banner-close').addEventListener('click', () => {
-      xrBanner.classList.add('hidden');
-    });
-
-    function showBanner(msg) {
-      xrBannerText.textContent = msg;
-      xrBanner.classList.remove('hidden');
+    function checkMenuInteraction(rightTipWorldPos, pinchActive) {
+      if (!menuOpen) return;
+      menuButtons.forEach((btn) => {
+        btn.getWorldPosition(tmpVecB);
+        const dist = rightTipWorldPos.distanceTo(tmpVecB);
+        const hovered = dist < 0.045;
+        if (hovered && !btn.userData.hovered) {
+          btn.userData.hovered = true;
+          gsap.to(btn.scale, { x: 1.28, y: 1.28, z: 1.28, duration: 0.15 });
+          btn.userData.node.material.color.setHex(0xffffff);
+        } else if (!hovered && btn.userData.hovered) {
+          btn.userData.hovered = false;
+          gsap.to(btn.scale, { x: 1, y: 1, z: 1, duration: 0.15 });
+          btn.userData.node.material.color.setHex(0x00f0ff);
+        }
+        if (hovered && pinchActive && performance.now() - lastSelectTime > 650) {
+          lastSelectTime = performance.now();
+          statusBadge.textContent = `Seleccionado: ${btn.userData.label}`;
+          gsap.fromTo(btn.scale, { x: 0.85, y: 0.85, z: 0.85 }, { x: 1.28, y: 1.28, z: 1.28, duration: 0.25 });
+        }
+      });
     }
 
-    function showToast(msg) {
-      toastText.textContent = msg;
-      toast.style.opacity = '1';
-      toast.style.transform = 'translate(-50%, 0)';
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translate(-50%, -6px)';
-      }, 2200);
-    }
+    /* ============================================================
+     * 8. CONTROLES MODO ESCRITORIO
+     * ============================================================ */
+    let simFist = false, simPinch = false, simPoint = false;
 
-    function selectMenuOption(btn) {
-      const now = performance.now();
-      if (now - lastSelectTime < 480) return;
-      lastSelectTime = now;
-
-      wristMenu.activeOption = btn.option;
-      MenuAnimations.pulseButton(btn, wristMenu);
-      wristMenu.setCenterReadout(btn.option.label, 'ACTIVO', btn.option.icon);
-
-      if (uiActiveOpt) uiActiveOpt.textContent = btn.option.label;
-      if (uiModulePreview) {
-        uiModulePreview.textContent = btn.option.desc;
-        uiModulePreview.classList.remove('hidden');
-      }
-      if (uiInteraction) uiInteraction.textContent = `Confirmado: ${btn.option.label}`;
-      showToast(`Módulo activado: ${btn.option.label.toUpperCase()}`);
-    }
-
-    function toggleWristMenu() {
-      const now = performance.now();
-      if (now - lastMenuToggleTime < 450) return;
-      lastMenuToggleTime = now;
-
-      const btnToggle = document.getElementById('btn-toggle-menu');
-      if (wristMenu.isOpen) {
-        MenuAnimations.close(wristMenu, () => {
-          if (uiMenuState) uiMenuState.textContent = 'RELOJ: CERRADO';
-          btnToggle.innerHTML = '<span class="text-cyan-400">◎</span><span>Desplegar Reloj (M)</span>';
-          btnToggle.classList.remove('active');
+    function poseDesktopGlove(glove, curl) {
+      FINGER_NAMES.forEach((name) => {
+        glove.fingers[name].joints.forEach((j, idx) => {
+          const factor = name === 'thumb' ? 0.5 : (idx === 0 ? 0.9 : 1.05);
+          j.rotation.x = -curl * factor;
         });
-      } else {
-        MenuAnimations.open(wristMenu, () => {
-          if (uiMenuState) uiMenuState.textContent = 'RELOJ: ACTIVO';
-          btnToggle.innerHTML = '<span class="text-cyan-400">◎</span><span>Cerrar Reloj (M)</span>';
-          btnToggle.classList.add('active');
-        });
-      }
+      });
     }
 
-    /* =========================================================================
-       MODULE 7: interactions.js — Raycasting (Mouse) + Proximidad Índice Derecho
-       ========================================================================= */
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    const buttonMeshes = wristMenu.buttons.map((b) => b.bgMesh);
-
-    function highlightButton(targetBtn) {
-      wristMenu.buttons.forEach((b) => {
-        const isHot = b === targetBtn;
-        b.bgMat.emissiveIntensity = isHot ? 2.6 : 0.7;
-        b.bgMat.color.setHex(isHot ? 0x005b78 : 0x062138);
-        b.rimMat.color.setHex(isHot ? 0xffffff : 0x00f0ff);
-        if (isHot && wristMenu.hoveredButton !== b) {
-          gsap.to(b.group.scale, { x: 1.15, y: 1.15, z: 1.15, duration: 0.16 });
-        } else if (!isHot && wristMenu.hoveredButton === b) {
-          gsap.to(b.group.scale, { x: 1.0, y: 1.0, z: 1.0, duration: 0.16 });
-        }
-      });
-      wristMenu.hoveredButton = targetBtn || null;
-      if (targetBtn && uiInteraction) {
-        uiInteraction.textContent = `Apuntando: ${targetBtn.option.label}`;
-      }
-    }
-
-    window.addEventListener('pointermove', (e) => {
-      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-
-      if (!wristMenu.isOpen || renderer.xr.isPresenting) return;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(buttonMeshes, false);
-      if (hits.length > 0) {
-        const hitGroup = hits[0].object.userData.buttonGroup;
-        const found = wristMenu.buttons.find((b) => b.group === hitGroup);
-        highlightButton(found);
-      } else {
-        highlightButton(null);
-      }
-    });
-
-    window.addEventListener('click', (e) => {
-      if (e.target.closest('button') || !wristMenu.isOpen || renderer.xr.isPresenting) return;
-      if (wristMenu.hoveredButton) {
-        selectMenuOption(wristMenu.hoveredButton);
-      }
-    });
-
-    const tmpBtnPos = new THREE.Vector3();
-    function checkRightIndexInteraction(rightPinching) {
-      const indexTip = rightHand.tipWorldPos.index;
-
-      // 1. Tocar el nodo activador de la muñeca izquierda para abrir/cerrar en VR
-      if (renderer.xr.isPresenting) {
-        const actPos = wristMenu.getActivatorWorldPos();
-        if (indexTip.distanceTo(actPos) < 0.026) {
-          toggleWristMenu();
-          return;
-        }
-      }
-
-      // 2. Proximidad sobre los 6 botones radiales
-      if (!wristMenu.isOpen) return;
-      let nearest = null;
-      let minDist = 0.038;
-
-      wristMenu.buttons.forEach((b) => {
-        b.group.getWorldPosition(tmpBtnPos);
-        const d = indexTip.distanceTo(tmpBtnPos);
-        if (d < minDist) {
-          minDist = d;
-          nearest = b;
-        }
-      });
-
-      if (nearest) {
-        highlightButton(nearest);
-        if (rightPinching || minDist < 0.019) {
-          selectMenuOption(nearest);
-        }
-      } else if (renderer.xr.isPresenting) {
-        highlightButton(null);
-      }
-    }
-
-    // Botones HUD Escritorio
-    document.getElementById('btn-toggle-menu').addEventListener('click', toggleWristMenu);
-
-    document.getElementById('btn-sim-pinch').addEventListener('click', (e) => {
-      isSimPinch = !isSimPinch;
-      e.currentTarget.classList.toggle('active', isSimPinch);
-      rightHand.setPose(isSimPinch ? 'pinch' : 'open');
-      if (uiGestureR) uiGestureR.textContent = isSimPinch ? 'Pinch' : 'Neutral';
-      if (isSimPinch && wristMenu.hoveredButton) {
-        selectMenuOption(wristMenu.hoveredButton);
-      }
-    });
-
-    document.getElementById('btn-toggle-fist').addEventListener('click', (e) => {
-      isFist = !isFist;
-      e.currentTarget.classList.toggle('active', isFist);
-      leftHand.setPose(isFist ? 'fist' : 'open');
-      rightHand.setPose(isFist ? 'fist' : 'open');
-      if (uiGestureL) uiGestureL.textContent = isFist ? 'Puño' : 'Abierta';
-      if (uiGestureR) uiGestureR.textContent = isFist ? 'Puño' : 'Abierta';
-    });
-
-    document.getElementById('btn-point-right').addEventListener('click', (e) => {
-      isPointingRight = !isPointingRight;
-      e.currentTarget.classList.toggle('active', isPointingRight);
-      rightHand.setPose(isPointingRight ? 'point' : 'open');
-      if (uiGestureR) uiGestureR.textContent = isPointingRight ? 'Apuntando' : 'Neutral';
-
-      gsap.to(rightHand.root.position, {
-        x: isPointingRight ? -0.04 : 0.18,
-        y: isPointingRight ? 1.31 : 1.26,
-        z: isPointingRight ? -0.34 : -0.33,
-        duration: 0.6,
-        ease: 'power3.out',
-      });
-    });
+    document.getElementById('btn-toggle-menu').onclick = () => toggleMenu();
+    document.getElementById('btn-toggle-fist').onclick = (e) => {
+      simFist = !simFist;
+      e.target.classList.toggle('active', simFist);
+    };
+    document.getElementById('btn-toggle-pinch').onclick = (e) => {
+      simPinch = !simPinch;
+      e.target.classList.toggle('active', simPinch);
+    };
+    document.getElementById('btn-toggle-point').onclick = (e) => {
+      simPoint = !simPoint;
+      e.target.classList.toggle('active', simPoint);
+    };
 
     window.addEventListener('keydown', (e) => {
-      if (e.key.toLowerCase() === 'm') toggleWristMenu();
+      if (e.key.toLowerCase() === 'm') toggleMenu();
     });
 
-    // -------------------------------------------------------------------------
-    // BOTÓN WEBXR PARA META QUEST 3 (HTTPS / GitHub Pages)
-    // -------------------------------------------------------------------------
-    const vrBtn = document.getElementById('btn-enter-vr');
-    const modeBadge = document.getElementById('mode-badge');
-    const trackingStatus = document.getElementById('tracking-status');
+    renderer.xr.addEventListener('sessionstart', () => {
+      setLog('Sesión WebXR activa');
+    });
+    renderer.xr.addEventListener('sessionend', () => {
+      setLog('Sesión WebXR finalizada');
+      leftGlove.root.position.set(-0.17, 1.15, -0.35);
+      rightGlove.root.position.set(0.17, 1.15, -0.35);
+    });
 
-    vrBtn.addEventListener('click', async () => {
-      if (!navigator.xr) {
-        showBanner('WebXR no está disponible en este navegador. Abre esta URL HTTPS en Meta Quest Browser.');
-        return;
-      }
+    /* ============================================================
+     * 9. BUCLE PRINCIPAL (SEGURO CONTRA EXCEPCIONES)
+     * ============================================================ */
+    const clock = new THREE.Clock();
+    setLog('Listo — Escritorio o Meta Quest 3');
+
+    renderer.setAnimationLoop(() => {
       try {
-        const supported = await navigator.xr.isSessionSupported('immersive-vr');
-        if (!supported) {
-          showBanner('No se detectó un visor VR compatible. Usando simulación interactiva de escritorio.');
-          return;
+        const t = clock.getElapsedTime();
+        particles.rotation.y = t * 0.03;
+
+        menuButtons.forEach((b, i) => {
+          b.userData.node.rotation.y = t * 1.4 + i;
+        });
+
+        if (renderer.xr.isPresenting) {
+          const leftTracked = applyXRHandToGlove(handLeft, ctrlLeft, leftGlove);
+          const rightTracked = applyXRHandToGlove(handRight, ctrlRight, rightGlove);
+
+          if (leftTracked && isPinching(handLeft) && performance.now() - lastPinchToggle > 900) {
+            lastPinchToggle = performance.now();
+            toggleMenu();
+          }
+
+          const idxTip = rightTracked && handRight.joints['index-finger-tip'];
+          if (idxTip && idxTip.visible) {
+            idxTip.getWorldPosition(tmpVecA);
+            checkMenuInteraction(tmpVecA, isPinching(handRight));
+          }
+        } else {
+          controls.update();
+          poseDesktopGlove(leftGlove, simFist ? 1.15 : 0.08);
+          poseDesktopGlove(rightGlove, simFist ? 1.15 : 0.08);
+
+          if (simPinch) {
+            rightGlove.fingers.thumb.joints[1].rotation.x = -0.8;
+            rightGlove.fingers.index.joints[0].rotation.x = -0.75;
+            rightGlove.fingers.index.joints[1].rotation.x = -0.75;
+          }
+
+          if (simPoint && menuOpen) {
+            rightGlove.root.position.lerp(new THREE.Vector3(-0.08, 1.24, -0.31), 0.1);
+            rightGlove.fingers.index.tip.getWorldPosition(tmpVecA);
+            checkMenuInteraction(tmpVecA, simPinch);
+          } else {
+            rightGlove.root.position.lerp(new THREE.Vector3(0.17, 1.15 + Math.sin(t * 1.2) * 0.01, -0.35), 0.1);
+          }
+          leftGlove.root.position.y = 1.15 + Math.sin(t * 1.2 + 0.8) * 0.01;
         }
-        const session = await navigator.xr.requestSession('immersive-vr', {
-          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
-        });
 
-        session.addEventListener('end', () => {
-          modeBadge.textContent = 'Modo: Escritorio';
-          trackingStatus.textContent = 'Simulación 3D Activa';
-          setDesktopHandPositions();
-        });
-
-        await renderer.xr.setSession(session);
-        xrBanner.classList.add('hidden');
-        modeBadge.textContent = 'Modo: WebXR (Quest 3)';
-        trackingStatus.textContent = 'Seguimiento VR Activo';
+        renderer.render(scene, camera);
       } catch (err) {
-        showBanner('Error al iniciar WebXR: ' + (err?.message || 'Permiso denegado o sesión cancelada'));
+        setLog('Error: ' + err.message);
       }
     });
 
-    // Resize responsivo
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
-
-    // -------------------------------------------------------------------------
-    // BUCLE DE RENDERIZADO PRINCIPAL (ÚNICAMENTE renderer.setAnimationLoop)
-    // -------------------------------------------------------------------------
-    const clock = new THREE.Clock();
-
-    function renderLoop(timestamp, frame) {
-      const t = clock.getElapsedTime();
-
-      // Animaciones ambientales
-      particles.rotation.y = t * 0.025;
-      wristMenu.outerGlowRing.rotation.z = t * 0.65;
-      if (wristMenu.isOpen) {
-        wristMenu.dialOuterRing.rotation.z = -t * 0.25;
-      }
-
-      if (renderer.xr.isPresenting && frame) {
-        const session = renderer.xr.getSession();
-        const refSpace = renderer.xr.getReferenceSpace();
-        let leftTracked = false;
-        let rightTracked = false;
-        let rightPinching = false;
-
-        if (session && refSpace) {
-          // 1. Intentar WebXR Hand Tracking real
-          for (const source of session.inputSources) {
-            if (source.hand) {
-              if (source.handedness === 'left') {
-                leftTracked = leftHand.updateFromXRHand(frame, refSpace, source.hand);
-                if (leftTracked) {
-                  const gL = detectHandGestures(leftHand);
-                  if (uiGestureL) uiGestureL.textContent = gL.isPinching ? 'Pinch' : gL.isMiddleContact ? 'Contacto' : 'Mano VR';
-                  // Pinch izquierdo para desplegar reloj si la muñeca está elevada
-                  if (gL.isPinching && leftHand.wristWorldPos.y > 1.15) {
-                    toggleWristMenu();
-                  }
-                }
-              } else if (source.handedness === 'right') {
-                rightTracked = rightHand.updateFromXRHand(frame, refSpace, source.hand);
-                if (rightTracked) {
-                  const gR = detectHandGestures(rightHand);
-                  rightPinching = gR.isPinching;
-                  if (uiGestureR) uiGestureR.textContent = gR.isPinching ? 'Pinch' : gR.isMiddleContact ? 'Contacto' : 'Mano VR';
-                }
-              }
-            }
-          }
-
-          // 2. Fallback a controles Touch Plus si las manos libres no están activas
-          if (!leftTracked && xrInputs.left.grip) {
-            const gpL = xrInputs.left.inputSource?.gamepad;
-            leftHand.updateFromControllerGrip(xrInputs.left.grip, gpL);
-            leftTracked = true;
-
-            // Botones X (4), Y (5), Trigger (0) o Squeeze (1) del control izquierdo abren el reloj
-            const btnPressed = Boolean(
-              gpL?.buttons?.[4]?.pressed ||
-              gpL?.buttons?.[5]?.pressed ||
-              gpL?.buttons?.[0]?.pressed
-            );
-            if (btnPressed && !prevLeftBtnPressed) {
-              toggleWristMenu();
-            }
-            prevLeftBtnPressed = btnPressed;
-          }
-
-          if (!rightTracked && xrInputs.right.grip) {
-            const gpR = xrInputs.right.inputSource?.gamepad;
-            rightHand.updateFromControllerGrip(xrInputs.right.grip, gpR);
-            rightTracked = true;
-            rightPinching = Boolean(gpR?.buttons?.[0]?.pressed);
-          }
-        }
-
-        // Interacción del índice derecho sobre el menú de la muñeca izquierda
-        if (rightTracked) {
-          checkRightIndexInteraction(rightPinching);
-        }
-      } else {
-        // Modo Escritorio: respiración suave y OrbitControls
-        leftHand.root.position.y = 1.25 + Math.sin(t * 1.4) * 0.008;
-        if (!isPointingRight) {
-          rightHand.root.position.y = 1.26 + Math.cos(t * 1.3) * 0.008;
-        }
-        rightHand.updateTipPositions();
-        checkRightIndexInteraction(isSimPinch);
-        controls.update();
-      }
-
-      renderer.render(scene, camera);
-    }
-
-    renderer.setAnimationLoop(renderLoop);
   </script>
 </body>
 </html>
