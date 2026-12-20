@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>VR Holographic Smart Gloves — WebXR</title>
+  <title>VR Holographic Smart Gloves — ARI WebXR</title>
   <style>
     :root {
-      --bg: #030812;
-      --cyan: #00f0ff;
-      --cyan-dim: rgba(0, 240, 255, 0.25);
-      --glass: rgba(4, 16, 32, 0.72);
-      --text: #e6fbff;
+      --bg: #040b14;
+      --accent: #00e5ff;
+      --accent-dim: rgba(0, 229, 255, 0.28);
+      --glass: rgba(5, 16, 30, 0.78);
+      --text: #e8fbff;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -25,51 +25,110 @@
     }
 
     #canvas-container {
-      width: 100%;
-      height: 100%;
       position: fixed;
       inset: 0;
+      width: 100%;
+      height: 100%;
     }
 
-    /* HUD Escritorio */
-    .hud-top {
+    #ari-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 15;
+      background: radial-gradient(circle at center, transparent 25%, var(--accent) 140%);
+    }
+
+    .hud-panel {
       position: fixed;
       top: 16px;
       left: 16px;
-      z-index: 10;
-      background: var(--glass);
-      border: 1px solid var(--cyan-dim);
-      backdrop-filter: blur(10px);
+      z-index: 20;
+      max-width: 340px;
       padding: 12px 16px;
       border-radius: 12px;
-      box-shadow: 0 0 24px rgba(0, 240, 255, 0.12);
-      max-width: 320px;
-      pointer-events: none;
+      background: var(--glass);
+      border: 1px solid var(--accent-dim);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 0 24px rgba(0, 229, 255, 0.14);
     }
 
-    .hud-top h1 {
-      font-size: 0.92rem;
+    .hud-panel h1 {
+      font-size: 0.9rem;
       letter-spacing: 0.08em;
-      color: var(--cyan);
       text-transform: uppercase;
+      color: var(--accent);
       margin-bottom: 4px;
     }
 
-    .hud-top p {
+    .hud-panel p {
       font-size: 0.76rem;
-      line-height: 1.4;
-      color: #b7e4ed;
+      color: #c2e7f2;
+      line-height: 1.38;
     }
 
-    #status-badge {
-      display: inline-block;
+    .hud-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
       margin-top: 8px;
-      font-size: 0.72rem;
+    }
+
+    .badge {
+      font-size: 0.7rem;
       padding: 3px 8px;
       border-radius: 999px;
-      border: 1px solid var(--cyan);
-      color: var(--cyan);
-      background: rgba(0, 240, 255, 0.08);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      background: rgba(0, 229, 255, 0.1);
+    }
+
+    .ari-switcher {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--glass);
+      border: 1px solid var(--accent-dim);
+      backdrop-filter: blur(10px);
+    }
+
+    .ari-title {
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .ari-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .ari-btn, .hud-controls button {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--accent-dim);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.74rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .ari-btn:hover, .ari-btn.active,
+    .hud-controls button:hover, .hud-controls button.active {
+      background: rgba(0, 229, 255, 0.22);
+      border-color: var(--accent);
+      box-shadow: 0 0 12px var(--accent-dim);
     }
 
     .hud-controls {
@@ -77,82 +136,73 @@
       bottom: 84px;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 10;
+      z-index: 20;
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
       padding: 10px 14px;
-      background: var(--glass);
-      border: 1px solid var(--cyan-dim);
       border-radius: 14px;
+      background: var(--glass);
+      border: 1px solid var(--accent-dim);
       backdrop-filter: blur(10px);
-    }
-
-    .hud-controls button {
-      background: rgba(0, 240, 255, 0.08);
-      border: 1px solid var(--cyan-dim);
-      color: var(--text);
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-size: 0.76rem;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-
-    .hud-controls button:hover,
-    .hud-controls button.active {
-      background: rgba(0, 240, 255, 0.22);
-      border-color: var(--cyan);
-      box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
     }
 
     #debug-log {
       position: fixed;
-      top: 16px;
-      right: 16px;
+      bottom: 16px;
+      left: 16px;
       z-index: 20;
-      max-width: 300px;
-      background: rgba(0, 0, 0, 0.7);
-      border: 1px solid rgba(0, 240, 255, 0.25);
+      padding: 6px 10px;
       border-radius: 8px;
-      padding: 8px 10px;
+      background: rgba(0, 0, 0, 0.68);
+      border: 1px solid var(--accent-dim);
       font-family: monospace;
       font-size: 0.68rem;
-      color: #8fefff;
-      pointer-events: none;
+      color: var(--accent);
     }
 
-    /* Estilo del VRButton oficial de Three.js */
     #VRButton {
-      bottom: 20px !important;
-      background: rgba(0, 240, 255, 0.14) !important;
-      border: 1px solid #00f0ff !important;
-      color: #e6fbff !important;
+      bottom: 16px !important;
+      background: rgba(0, 229, 255, 0.16) !important;
+      border: 1px solid var(--accent) !important;
+      color: var(--text) !important;
       border-radius: 10px !important;
       font-weight: 600 !important;
-      letter-spacing: 0.06em !important;
-      box-shadow: 0 0 18px rgba(0, 240, 255, 0.28) !important;
     }
   </style>
 </head>
 <body>
   <div id="canvas-container"></div>
+  <div id="ari-flash"></div>
 
-  <div class="hud-top">
-    <h1>VR Holographic Smart Gloves</h1>
-    <p>Escritorio: arrastra para rotar, rueda para zoom, tecla <strong>M</strong> para abrir/cerrar el reloj.</p>
-    <span id="status-badge">Estado: Menú cerrado</span>
+  <div class="hud-panel">
+    <h1>ARI Smart Gloves — WebXR</h1>
+    <p>Tecla <strong>M</strong> o <em>Pinch</em> izquierdo para desplegar el reloj. Cambia de mundo virtual con el sistema ARI.</p>
+    <div class="hud-meta">
+      <span id="status-badge" class="badge">Menú: Cerrado</span>
+      <span id="theme-badge" class="badge">ARI: Noir Rain</span>
+    </div>
   </div>
 
-  <div id="debug-log">Iniciando WebXR...</div>
+  <div class="ari-switcher">
+    <span class="ari-title">Teletransporte ARI</span>
+    <div class="ari-buttons">
+      <button class="ari-btn active" data-theme="noir">Noir Rain</button>
+      <button class="ari-btn" data-theme="cyber">Cyber Grid</button>
+      <button class="ari-btn" data-theme="solar">Solar Lab</button>
+      <button class="ari-btn" data-theme="jade">Jade Sanctum</button>
+    </div>
+  </div>
 
   <div class="hud-controls">
-    <button id="btn-toggle-menu">Menú Muñeca (M)</button>
-    <button id="btn-toggle-fist">Abrir / Cerrar Manos</button>
-    <button id="btn-toggle-pinch">Gesto Pinch</button>
-    <button id="btn-toggle-point">Apuntar Derecha</button>
+    <button id="btn-menu">Desplegar Reloj (M)</button>
+    <button id="btn-fist">Puño / Abrir</button>
+    <button id="btn-pinch">Gesto Pinch</button>
+    <button id="btn-point">Apuntar Derecha</button>
   </div>
+
+  <div id="debug-log">Listo — Escritorio / Meta Quest 3</div>
 
   <script type="importmap">
     {
@@ -162,7 +212,6 @@
       }
     }
   </script>
-
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 
   <script type="module">
@@ -172,117 +221,151 @@
 
     const logEl = document.getElementById('debug-log');
     const statusBadge = document.getElementById('status-badge');
+    const themeBadge = document.getElementById('theme-badge');
+    const ariFlash = document.getElementById('ari-flash');
     const setLog = (msg) => { logEl.textContent = msg; };
 
     /* ============================================================
-     * 1. ESCENA, CÁMARA Y RENDERIZADOR (BLINDADO PARA QUEST 3)
+     * 1. TEMAS VIRTUALES ESTILO ARI (HEAVY RAIN)
+     * ============================================================ */
+    const ARI_THEMES = {
+      noir: {
+        name: 'Noir Rain',
+        bg: 0x040c16,
+        fog: 0x040c16,
+        accent: 0x00e5ff,
+        cssAccent: '#00e5ff',
+        gridA: 0x00e5ff,
+        gridB: 0x0c2942,
+        rainColor: 0x7beeff,
+        rainOpacity: 0.45
+      },
+      cyber: {
+        name: 'Cyber Grid',
+        bg: 0x090418,
+        fog: 0x090418,
+        accent: 0xff2a9d,
+        cssAccent: '#ff2a9d',
+        gridA: 0xff2a9d,
+        gridB: 0x26124d,
+        rainColor: 0x00f0ff,
+        rainOpacity: 0.22
+      },
+      solar: {
+        name: 'Solar Lab',
+        bg: 0x16120c,
+        fog: 0x16120c,
+        accent: 0xffb703,
+        cssAccent: '#ffb703',
+        gridA: 0xffb703,
+        gridB: 0x3b2f18,
+        rainColor: 0xffe599,
+        rainOpacity: 0.12
+      },
+      jade: {
+        name: 'Jade Sanctum',
+        bg: 0x041310,
+        fog: 0x041310,
+        accent: 0x10f5b8,
+        cssAccent: '#10f5b8',
+        gridA: 0x10f5b8,
+        gridB: 0x0b362b,
+        rainColor: 0x80ffd9,
+        rainOpacity: 0.25
+      }
+    };
+
+    let currentThemeKey = 'noir';
+
+    /* ============================================================
+     * 2. ESCENA, CÁMARA Y RENDERIZADOR WEBXR
      * ============================================================ */
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x030812);
-    scene.fog = new THREE.FogExp2(0x030812, 0.08);
+    scene.background = new THREE.Color(ARI_THEMES.noir.bg);
+    scene.fog = new THREE.FogExp2(ARI_THEMES.noir.fog, 0.085);
 
     const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.02, 50);
-    camera.position.set(0, 1.35, 0.65);
+    camera.position.set(0, 1.32, 0.62);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance'
-    });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setClearColor(0x030812, 1);
+    renderer.setClearColor(ARI_THEMES.noir.bg, 1);
     renderer.xr.enabled = true;
     renderer.xr.setReferenceSpaceType('local-floor');
-
     document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-    // VRButton oficial con hand-tracking como feature opcional
-    const vrButton = VRButton.createButton(renderer, {
+    document.body.appendChild(VRButton.createButton(renderer, {
       optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
-    });
-    document.body.appendChild(vrButton);
+    }));
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 1.15, -0.35);
+    controls.target.set(0, 1.15, -0.32);
     controls.enableDamping = true;
-    controls.maxDistance = 4.5;
-    controls.minDistance = 0.25;
     controls.update();
 
     /* ============================================================
-     * 2. ILUMINACIÓN Y ENTORNO 360° A ESCALA HUMANA (METROS)
+     * 3. ENTORNO ARI DINÁMICO (SUELO, ARCOS, LLUVIA Y PARTÍCULAS)
      * ============================================================ */
-    scene.add(new THREE.HemisphereLight(0x88e8ff, 0x051020, 1.3));
-    const keyLight = new THREE.DirectionalLight(0x00f0ff, 2.0);
+    const envGroup = new THREE.Group();
+    scene.add(envGroup);
+
+    scene.add(new THREE.HemisphereLight(0x9beeff, 0x061221, 1.35));
+    const keyLight = new THREE.DirectionalLight(0x00e5ff, 2.2);
     keyLight.position.set(2, 4, 2);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x1b66ff, 1.1);
-    rimLight.position.set(-2, 2.5, -2);
-    scene.add(rimLight);
+    const grid = new THREE.GridHelper(14, 28, ARI_THEMES.noir.gridA, ARI_THEMES.noir.gridB);
+    envGroup.add(grid);
 
-    // Suelo holográfico
-    const grid = new THREE.GridHelper(12, 24, 0x00f0ff, 0x0b2a45);
-    grid.position.y = 0;
-    scene.add(grid);
+    const ariRings = [];
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.4 + i * 0.85, 0.008, 8, 64),
+        new THREE.MeshBasicMaterial({ color: ARI_THEMES.noir.accent, transparent: true, opacity: 0.35 - i * 0.08 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.02 + i * 0.04;
+      envGroup.add(ring);
+      ariRings.push(ring);
+    }
 
-    const ringGeo = new THREE.RingGeometry(1.1, 1.14, 64);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
-    const floorRing = new THREE.Mesh(ringGeo, ringMat);
-    floorRing.rotation.x = -Math.PI / 2;
-    floorRing.position.y = 0.005;
-    scene.add(floorRing);
-
-    // Pilares holográficos alrededor del usuario
-    const pillarGeo = new THREE.CylinderGeometry(0.015, 0.015, 3.2, 8);
-    const pillarMat = new THREE.MeshBasicMaterial({ color: 0x00c8ff, transparent: true, opacity: 0.28 });
+    const pillars = [];
+    const pillarGeo = new THREE.BoxGeometry(0.03, 3.4, 0.03);
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const p = new THREE.Mesh(pillarGeo, pillarMat);
-      p.position.set(Math.cos(a) * 3.5, 1.6, Math.sin(a) * 3.5);
-      scene.add(p);
+      const angle = (i / 8) * Math.PI * 2;
+      const p = new THREE.Mesh(
+        pillarGeo,
+        new THREE.MeshBasicMaterial({ color: ARI_THEMES.noir.accent, transparent: true, opacity: 0.25 })
+      );
+      p.position.set(Math.cos(angle) * 3.6, 1.7, Math.sin(angle) * 3.6);
+      envGroup.add(p);
+      pillars.push(p);
     }
 
-    // Partículas holográficas discretas
-    const pCount = 260;
-    const pPos = new Float32Array(pCount * 3);
-    for (let i = 0; i < pCount; i++) {
-      pPos[i * 3] = (Math.random() - 0.5) * 6;
-      pPos[i * 3 + 1] = Math.random() * 3.2 + 0.2;
-      pPos[i * 3 + 2] = (Math.random() - 0.5) * 6;
+    // Lluvia holográfica tipo Heavy Rain
+    const rainCount = 650;
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 7;
+      rainPos[i * 3 + 1] = Math.random() * 4.2;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 7;
     }
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const particles = new THREE.Points(
-      pGeo,
-      new THREE.PointsMaterial({ color: 0x00f0ff, size: 0.022, transparent: true, opacity: 0.65 })
-    );
-    scene.add(particles);
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.PointsMaterial({
+      color: ARI_THEMES.noir.rainColor,
+      size: 0.026,
+      transparent: true,
+      opacity: ARI_THEMES.noir.rainOpacity
+    });
+    const rainPoints = new THREE.Points(rainGeo, rainMat);
+    envGroup.add(rainPoints);
 
     /* ============================================================
-     * 3. MÓDULO DE GUANTES CIBERNÉTICOS (gloves.js)
+     * 4. GUANTES ARTICULADOS CON SEGUIMIENTO DE DEDOS (gloves.js)
      * ============================================================ */
-    const matArmor = new THREE.MeshStandardMaterial({
-      color: 0x0a1019,
-      metalness: 0.82,
-      roughness: 0.24
-    });
-
-    const matMetal = new THREE.MeshStandardMaterial({
-      color: 0x1b2b3d,
-      metalness: 0.9,
-      roughness: 0.18
-    });
-
-    const matCyan = new THREE.MeshBasicMaterial({
-      color: 0x00f0ff,
-      transparent: true,
-      opacity: 0.92
-    });
-
-    const FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-    const XR_JOINTS = {
+    const FINGER_CHAINS = {
       thumb: ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
       index: ['index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip'],
       middle: ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip'],
@@ -290,31 +373,38 @@
       pinky: ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip']
     };
 
+    const accentMaterials = [];
+
     function createGlove(handedness) {
       const sign = handedness === 'left' ? 1 : -1;
       const root = new THREE.Group();
-      const fingers = {};
+      const matArmor = new THREE.MeshStandardMaterial({ color: 0x0b121c, metalness: 0.85, roughness: 0.22 });
+      const matMetal = new THREE.MeshStandardMaterial({ color: 0x223447, metalness: 0.9, roughness: 0.18 });
+      const matAccent = new THREE.MeshBasicMaterial({ color: ARI_THEMES.noir.accent });
+      accentMaterials.push(matAccent);
 
-      // Muñeca / brazalete
       const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.075, 18), matArmor);
       cuff.rotation.x = Math.PI / 2;
       cuff.position.set(0, 0, 0.055);
       root.add(cuff);
 
-      const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.0385, 0.0022, 8, 28), matCyan);
+      const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.0385, 0.0022, 8, 28), matAccent);
       cuffRing.position.set(0, 0, 0.025);
       root.add(cuffRing);
 
-      // Palma
       const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.022, 0.088), matArmor);
       palm.position.set(0, 0, -0.025);
       root.add(palm);
 
-      const palmStrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.004, 0.006), matCyan);
-      palmStrip.position.set(0, 0.012, -0.018);
-      root.add(palmStrip);
+      const fingers = {};
+      const jointNodes = {};
+      Object.values(FINGER_CHAINS).flat().forEach((jointName) => {
+        const node = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 8, 8), matAccent);
+        node.visible = false;
+        scene.add(node);
+        jointNodes[jointName] = node;
+      });
 
-      // 5 dedos articulados
       const defs = [
         { name: 'thumb',  x: sign * 0.044, z: -0.015, yaw: -sign * 0.55, segs: [0.028, 0.024, 0.02] },
         { name: 'index',  x: sign * 0.028, z: -0.072, yaw: 0, segs: [0.034, 0.023, 0.018] },
@@ -336,31 +426,30 @@
           if (idx > 0) jGroup.position.set(0, 0, -d.segs[idx - 1]);
           parent.add(jGroup);
 
-          const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.0082 - idx * 0.001, 10, 10), matMetal);
+          const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.008 - idx * 0.001, 10, 10), matMetal);
           jGroup.add(knuckle);
 
-          const bone = new THREE.Mesh(new THREE.BoxGeometry(0.0135 - idx * 0.0015, 0.012 - idx * 0.001, len), matArmor);
+          const bone = new THREE.Mesh(new THREE.BoxGeometry(0.013 - idx * 0.0015, 0.0115 - idx * 0.001, len), matArmor);
           bone.position.set(0, 0, -len / 2);
           jGroup.add(bone);
 
-          const led = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.0025, len * 0.8), matCyan);
-          led.position.set(0, 0.0068 - idx * 0.0005, -len / 2);
+          const led = new THREE.Mesh(new THREE.BoxGeometry(0.0024, 0.0024, len * 0.8), matAccent);
+          led.position.set(0, 0.0066 - idx * 0.0005, -len / 2);
           jGroup.add(led);
 
           joints.push(jGroup);
           parent = jGroup;
         });
 
-        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 8), matCyan);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.0052, 8, 8), matAccent);
         tip.position.set(0, 0, -d.segs[d.segs.length - 1]);
         parent.add(tip);
 
-        fingers[d.name] = { base, joints, tip };
+        fingers[d.name] = { joints, tip };
       });
 
-      // Posición inicial para escritorio
-      root.position.set(handedness === 'left' ? -0.17 : 0.17, 1.15, -0.35);
-      return { root, fingers, handedness };
+      root.position.set(sign * -0.17, 1.15, -0.34);
+      return { root, fingers, jointNodes, matAccent };
     }
 
     const leftGlove = createGlove('left');
@@ -368,164 +457,177 @@
     scene.add(leftGlove.root, rightGlove.root);
 
     /* ============================================================
-     * 4. MENÚ CIRCULAR HOLOGRÁFICO EN MUÑECA IZQUIERDA (wrist-menu.js)
+     * 5. MENÚ DESPLEGABLE EN MUÑECA IZQUIERDA (wrist-menu.js)
      * ============================================================ */
-    const MENU_OPTIONS = ['Inicio', 'Navegación', 'Apps', 'Objetos', 'Tools', 'Config'];
+    const OPTIONS = [
+      { label: 'Inicio', action: () => setLog('ARI: Vista principal') },
+      { label: 'Noir Rain', action: () => applyAriTheme('noir') },
+      { label: 'Cyber Grid', action: () => applyAriTheme('cyber') },
+      { label: 'Solar Lab', action: () => applyAriTheme('solar') },
+      { label: 'Jade ARI', action: () => applyAriTheme('jade') },
+      { label: 'Reset', action: () => { applyAriTheme('noir'); toggleMenu(false); } }
+    ];
+
     const wristMenu = new THREE.Group();
-    wristMenu.position.set(0, 0.048, 0.055);
+    wristMenu.position.set(0, 0.05, 0.052);
     leftGlove.root.add(wristMenu);
 
-    const watchBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.025, 0.008, 32),
-      new THREE.MeshBasicMaterial({ color: 0x051426, transparent: true, opacity: 0.78 })
-    );
-    wristMenu.add(watchBase);
+    const watchRingMat = new THREE.MeshBasicMaterial({ color: ARI_THEMES.noir.accent, transparent: true, opacity: 0.85 });
+    accentMaterials.push(watchRingMat);
 
-    const borderRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.023, 0.002, 10, 40),
-      new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.65 })
-    );
-    borderRing.rotation.x = Math.PI / 2;
-    borderRing.position.y = 0.005;
-    wristMenu.add(borderRing);
+    const watchRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0024, 10, 40), watchRingMat);
+    watchRing.rotation.x = Math.PI / 2;
+    wristMenu.add(watchRing);
 
-    const energyRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.032, 0.0028, 10, 48),
-      new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0 })
-    );
-    energyRing.rotation.x = Math.PI / 2;
-    energyRing.position.y = 0.014;
-    wristMenu.add(energyRing);
+    const expandGroup = new THREE.Group();
+    expandGroup.position.y = 0.055;
+    expandGroup.scale.set(0.001, 0.001, 0.001);
+    wristMenu.add(expandGroup);
 
-    const menuPanel = new THREE.Group();
-    menuPanel.position.y = 0.05;
-    menuPanel.scale.set(0.001, 0.001, 0.001);
-    wristMenu.add(menuPanel);
+    const discMat = new THREE.MeshBasicMaterial({ color: 0x041222, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.115, 48), discMat);
+    disc.rotation.x = -Math.PI / 2;
+    expandGroup.add(disc);
 
-    const holoDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.11, 48),
-      new THREE.MeshBasicMaterial({ color: 0x031124, transparent: true, opacity: 0.62, side: THREE.DoubleSide })
-    );
-    holoDisc.rotation.x = -Math.PI / 2;
-    menuPanel.add(holoDisc);
-
-    function createTextSprite(text, color = '#e6fbff') {
+    function makeLabelSprite(text) {
       const canvas = document.createElement('canvas');
       canvas.width = 256;
       canvas.height = 96;
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = 'rgba(0, 240, 255, 0.14)';
-      ctx.strokeStyle = '#00f0ff';
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.16)';
+      ctx.strokeStyle = '#00e5ff';
       ctx.lineWidth = 4;
       ctx.roundRect(10, 14, 236, 68, 22);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.font = 'bold 34px Segoe UI, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 31px Segoe UI, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, 128, 49);
       const tex = new THREE.CanvasTexture(canvas);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0 }));
-      sprite.scale.set(0.068, 0.025, 1);
+      sprite.scale.set(0.072, 0.027, 1);
       return sprite;
     }
 
-    const menuButtons = [];
-    MENU_OPTIONS.forEach((label, i) => {
-      const angle = (i / MENU_OPTIONS.length) * Math.PI * 2 - Math.PI / 2;
-      const r = 0.072;
-      const btnGroup = new THREE.Group();
-      btnGroup.position.set(0, 0.008, 0);
-      btnGroup.userData = {
-        label,
-        targetX: Math.cos(angle) * r,
-        targetZ: Math.sin(angle) * r,
-        hovered: false
-      };
-
-      const node = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.011, 0),
-        new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0 })
-      );
-      btnGroup.add(node);
-
-      const sprite = createTextSprite(label);
-      sprite.position.set(0, 0.026, 0);
-      btnGroup.add(sprite);
-
-      btnGroup.userData.node = node;
-      btnGroup.userData.sprite = sprite;
-      menuButtons.push(btnGroup);
-      menuPanel.add(btnGroup);
+    const menuItems = OPTIONS.map((opt, idx) => {
+      const angle = (idx / OPTIONS.length) * Math.PI * 2 - Math.PI / 2;
+      const r = 0.076;
+      const g = new THREE.Group();
+      const node = new THREE.Mesh(new THREE.OctahedronGeometry(0.011, 0), new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0 }));
+      const sprite = makeLabelSprite(opt.label);
+      sprite.position.y = 0.026;
+      g.add(node, sprite);
+      g.userData = { ...opt, tx: Math.cos(angle) * r, tz: Math.sin(angle) * r, node, sprite, hovered: false };
+      expandGroup.add(g);
+      return g;
     });
 
-    /* ============================================================
-     * 5. ANIMACIONES GSAP (animations.js)
-     * ============================================================ */
     let menuOpen = false;
-    function toggleMenu(forceState) {
-      menuOpen = typeof forceState === 'boolean' ? forceState : !menuOpen;
-      statusBadge.textContent = menuOpen ? 'Estado: Menú desplegado' : 'Estado: Menú cerrado';
-      document.getElementById('btn-toggle-menu').classList.toggle('active', menuOpen);
+    function toggleMenu(force) {
+      menuOpen = typeof force === 'boolean' ? force : !menuOpen;
+      statusBadge.textContent = menuOpen ? 'Menú: Desplegado' : 'Menú: Cerrado';
+      document.getElementById('btn-menu').classList.toggle('active', menuOpen);
 
-      gsap.killTweensOf([borderRing.scale, energyRing.scale, energyRing.material, menuPanel.scale, menuPanel.rotation]);
-      const tl = gsap.timeline();
-
+      gsap.killTweensOf([expandGroup.scale, expandGroup.rotation, watchRing.scale]);
       if (menuOpen) {
-        tl.to(borderRing.scale, { x: 1.25, y: 1.25, z: 1.25, duration: 0.18 })
-          .fromTo(energyRing.scale, { x: 0.5, y: 0.5, z: 0.5 }, { x: 3.4, y: 3.4, z: 3.4, duration: 0.45, ease: 'power2.out' }, 0)
-          .fromTo(energyRing.material, { opacity: 0.95 }, { opacity: 0, duration: 0.5 }, 0)
-          .to(menuPanel.scale, { x: 1, y: 1, z: 1, duration: 0.42, ease: 'back.out(1.6)' }, 0.08)
-          .fromTo(menuPanel.rotation, { y: -0.9 }, { y: 0, duration: 0.45, ease: 'power3.out' }, 0.08);
-
-        menuButtons.forEach((b, i) => {
-          gsap.to(b.position, {
-            x: b.userData.targetX,
-            z: b.userData.targetZ,
-            duration: 0.38,
-            delay: 0.12 + i * 0.055,
-            ease: 'back.out(1.4)'
-          });
-          gsap.to(b.userData.node.material, { opacity: 0.95, duration: 0.25, delay: 0.12 + i * 0.055 });
-          gsap.to(b.userData.sprite.material, { opacity: 1, duration: 0.25, delay: 0.18 + i * 0.055 });
+        gsap.to(watchRing.scale, { x: 1.3, y: 1.3, z: 1.3, duration: 0.2 });
+        gsap.to(expandGroup.scale, { x: 1, y: 1, z: 1, duration: 0.42, ease: 'back.out(1.6)' });
+        gsap.fromTo(expandGroup.rotation, { y: -0.85 }, { y: 0, duration: 0.45, ease: 'power3.out' });
+        menuItems.forEach((item, i) => {
+          gsap.to(item.position, { x: item.userData.tx, z: item.userData.tz, duration: 0.36, delay: 0.1 + i * 0.05, ease: 'back.out(1.3)' });
+          gsap.to(item.userData.node.material, { opacity: 0.95, duration: 0.25, delay: 0.1 + i * 0.05 });
+          gsap.to(item.userData.sprite.material, { opacity: 1, duration: 0.25, delay: 0.16 + i * 0.05 });
         });
       } else {
-        menuButtons.forEach((b, i) => {
-          gsap.to(b.position, { x: 0, z: 0, duration: 0.24, delay: i * 0.025, ease: 'power2.in' });
-          gsap.to(b.userData.node.material, { opacity: 0, duration: 0.18 });
-          gsap.to(b.userData.sprite.material, { opacity: 0, duration: 0.18 });
+        menuItems.forEach((item, i) => {
+          gsap.to(item.position, { x: 0, z: 0, duration: 0.22, delay: i * 0.025 });
+          gsap.to(item.userData.node.material, { opacity: 0, duration: 0.15 });
+          gsap.to(item.userData.sprite.material, { opacity: 0, duration: 0.15 });
         });
-        tl.to(menuPanel.scale, { x: 0.001, y: 0.001, z: 0.001, duration: 0.32, ease: 'power2.in' }, 0.1)
-          .to(borderRing.scale, { x: 1, y: 1, z: 1, duration: 0.25 }, 0.15);
+        gsap.to(expandGroup.scale, { x: 0.001, y: 0.001, z: 0.001, duration: 0.3, delay: 0.08 });
+        gsap.to(watchRing.scale, { x: 1, y: 1, z: 1, duration: 0.25, delay: 0.15 });
       }
     }
 
+    function applyAriTheme(key) {
+      const theme = ARI_THEMES[key];
+      if (!theme) return;
+      currentThemeKey = key;
+
+      document.documentElement.style.setProperty('--bg', `#${theme.bg.toString(16).padStart(6, '0')}`);
+      document.documentElement.style.setProperty('--accent', theme.cssAccent);
+      themeBadge.textContent = `ARI: ${theme.name}`;
+      document.querySelectorAll('.ari-btn').forEach((b) => b.classList.toggle('active', b.dataset.theme === key));
+
+      gsap.fromTo(ariFlash, { opacity: 0.72 }, { opacity: 0, duration: 0.65, ease: 'power2.out' });
+
+      scene.background.setHex(theme.bg);
+      scene.fog.color.setHex(theme.fog);
+      renderer.setClearColor(theme.bg, 1);
+      keyLight.color.setHex(theme.accent);
+      rainMat.color.setHex(theme.rainColor);
+      rainMat.opacity = theme.rainOpacity;
+
+      ariRings.forEach((r) => r.material.color.setHex(theme.accent));
+      pillars.forEach((p) => p.material.color.setHex(theme.accent));
+      accentMaterials.forEach((m) => m.color.setHex(theme.accent));
+      menuItems.forEach((it) => it.userData.node.material.color.setHex(theme.accent));
+
+      envGroup.remove(grid);
+      const nextGrid = new THREE.GridHelper(14, 28, theme.gridA, theme.gridB);
+      envGroup.add(nextGrid);
+      setLog(`Teletransportado a ARI: ${theme.name}`);
+    }
+
+    document.querySelectorAll('.ari-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyAriTheme(btn.dataset.theme));
+    });
+
     /* ============================================================
-     * 6. WEBXR HAND TRACKING + CONTROLES TOUCH PLUS (hands.js)
+     * 6. WEBXR HAND TRACKING (25 ARTICULACIONES) + CONTROLES
      * ============================================================ */
     const handLeft = renderer.xr.getHand(0);
     const handRight = renderer.xr.getHand(1);
     const ctrlLeft = renderer.xr.getController(0);
     const ctrlRight = renderer.xr.getController(1);
     scene.add(handLeft, handRight, ctrlLeft, ctrlRight);
-
-    // Fallback: pulsar trigger en control izquierdo abre el menú
     ctrlLeft.addEventListener('selectstart', () => toggleMenu());
 
-    const tmpVecA = new THREE.Vector3();
-    const tmpVecB = new THREE.Vector3();
-    const tmpMat = new THREE.Matrix4();
-    let lastPinchToggle = 0;
+    const tmpA = new THREE.Vector3();
+    const tmpB = new THREE.Vector3();
+    let lastMenuToggle = 0;
+    let lastSelect = 0;
 
-    function applyXRHandToGlove(xrHand, xrCtrl, glove) {
-      const wrist = xrHand.joints && xrHand.joints['wrist'];
+    function syncXRHand(xrHand, xrCtrl, glove) {
+      const joints = xrHand && xrHand.joints;
+      const wrist = joints && joints['wrist'];
       if (wrist && wrist.visible) {
         glove.root.position.copy(wrist.position);
         glove.root.quaternion.copy(wrist.quaternion);
+
+        Object.entries(FINGER_CHAINS).forEach(([fingerName, chain]) => {
+          chain.forEach((jointName, idx) => {
+            const xrJoint = joints[jointName];
+            const marker = glove.jointNodes[jointName];
+            if (xrJoint && xrJoint.visible && marker) {
+              marker.visible = true;
+              marker.position.copy(xrJoint.position);
+              marker.quaternion.copy(xrJoint.quaternion);
+            } else if (marker) {
+              marker.visible = false;
+            }
+            const segJoint = glove.fingers[fingerName].joints[idx];
+            if (segJoint && xrJoint && xrJoint.visible) {
+              segJoint.rotation.x = -0.15;
+            }
+          });
+        });
         return true;
       }
-      // Fallback: si no hay hand tracking activo, acoplar al mando Touch Plus
+
+      Object.values(glove.jointNodes).forEach((m) => { m.visible = false; });
       if (xrCtrl) {
         glove.root.position.copy(xrCtrl.position);
         glove.root.quaternion.copy(xrCtrl.quaternion);
@@ -533,131 +635,94 @@
       return false;
     }
 
-    /* ============================================================
-     * 7. GESTOS E INTERACCIÓN (gestures.js / interactions.js)
-     * ============================================================ */
-    function isPinching(xrHand) {
+    function detectPinch(xrHand) {
       const t = xrHand.joints && xrHand.joints['thumb-tip'];
       const i = xrHand.joints && xrHand.joints['index-finger-tip'];
       if (!t || !i || !t.visible || !i.visible) return false;
-      t.getWorldPosition(tmpVecA);
-      i.getWorldPosition(tmpVecB);
-      return tmpVecA.distanceTo(tmpVecB) < 0.025;
+      t.getWorldPosition(tmpA);
+      i.getWorldPosition(tmpB);
+      return tmpA.distanceTo(tmpB) < 0.026;
     }
 
-    let lastSelectTime = 0;
-    function checkMenuInteraction(rightTipWorldPos, pinchActive) {
+    function checkMenuHover(tipPos, confirmed) {
       if (!menuOpen) return;
-      menuButtons.forEach((btn) => {
-        btn.getWorldPosition(tmpVecB);
-        const dist = rightTipWorldPos.distanceTo(tmpVecB);
-        const hovered = dist < 0.045;
-        if (hovered && !btn.userData.hovered) {
-          btn.userData.hovered = true;
-          gsap.to(btn.scale, { x: 1.28, y: 1.28, z: 1.28, duration: 0.15 });
-          btn.userData.node.material.color.setHex(0xffffff);
-        } else if (!hovered && btn.userData.hovered) {
-          btn.userData.hovered = false;
-          gsap.to(btn.scale, { x: 1, y: 1, z: 1, duration: 0.15 });
-          btn.userData.node.material.color.setHex(0x00f0ff);
+      menuItems.forEach((item) => {
+        item.getWorldPosition(tmpB);
+        const near = tipPos.distanceTo(tmpB) < 0.048;
+        if (near !== item.userData.hovered) {
+          item.userData.hovered = near;
+          gsap.to(item.scale, { x: near ? 1.28 : 1, y: near ? 1.28 : 1, z: near ? 1.28 : 1, duration: 0.16 });
         }
-        if (hovered && pinchActive && performance.now() - lastSelectTime > 650) {
-          lastSelectTime = performance.now();
-          statusBadge.textContent = `Seleccionado: ${btn.userData.label}`;
-          gsap.fromTo(btn.scale, { x: 0.85, y: 0.85, z: 0.85 }, { x: 1.28, y: 1.28, z: 1.28, duration: 0.25 });
+        if (near && confirmed && performance.now() - lastSelect > 700) {
+          lastSelect = performance.now();
+          gsap.fromTo(item.scale, { x: 0.85, y: 0.85, z: 0.85 }, { x: 1.28, y: 1.28, z: 1.28, duration: 0.25 });
+          item.userData.action();
         }
       });
     }
 
     /* ============================================================
-     * 8. CONTROLES MODO ESCRITORIO
+     * 7. MODO ESCRITORIO Y BUCLE PRINCIPAL
      * ============================================================ */
     let simFist = false, simPinch = false, simPoint = false;
 
-    function poseDesktopGlove(glove, curl) {
-      FINGER_NAMES.forEach((name) => {
-        glove.fingers[name].joints.forEach((j, idx) => {
-          const factor = name === 'thumb' ? 0.5 : (idx === 0 ? 0.9 : 1.05);
-          j.rotation.x = -curl * factor;
-        });
-      });
-    }
+    document.getElementById('btn-menu').onclick = () => toggleMenu();
+    document.getElementById('btn-fist').onclick = (e) => { simFist = !simFist; e.target.classList.toggle('active', simFist); };
+    document.getElementById('btn-pinch').onclick = (e) => { simPinch = !simPinch; e.target.classList.toggle('active', simPinch); };
+    document.getElementById('btn-point').onclick = (e) => { simPoint = !simPoint; e.target.classList.toggle('active', simPoint); };
+    window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'm') toggleMenu(); });
 
-    document.getElementById('btn-toggle-menu').onclick = () => toggleMenu();
-    document.getElementById('btn-toggle-fist').onclick = (e) => {
-      simFist = !simFist;
-      e.target.classList.toggle('active', simFist);
-    };
-    document.getElementById('btn-toggle-pinch').onclick = (e) => {
-      simPinch = !simPinch;
-      e.target.classList.toggle('active', simPinch);
-    };
-    document.getElementById('btn-toggle-point').onclick = (e) => {
-      simPoint = !simPoint;
-      e.target.classList.toggle('active', simPoint);
-    };
-
-    window.addEventListener('keydown', (e) => {
-      if (e.key.toLowerCase() === 'm') toggleMenu();
-    });
-
-    renderer.xr.addEventListener('sessionstart', () => {
-      setLog('Sesión WebXR activa');
-    });
-    renderer.xr.addEventListener('sessionend', () => {
-      setLog('Sesión WebXR finalizada');
-      leftGlove.root.position.set(-0.17, 1.15, -0.35);
-      rightGlove.root.position.set(0.17, 1.15, -0.35);
-    });
-
-    /* ============================================================
-     * 9. BUCLE PRINCIPAL (SEGURO CONTRA EXCEPCIONES)
-     * ============================================================ */
     const clock = new THREE.Clock();
-    setLog('Listo — Escritorio o Meta Quest 3');
-
     renderer.setAnimationLoop(() => {
       try {
+        const dt = Math.min(clock.getDelta(), 0.05);
         const t = clock.getElapsedTime();
-        particles.rotation.y = t * 0.03;
 
-        menuButtons.forEach((b, i) => {
-          b.userData.node.rotation.y = t * 1.4 + i;
-        });
+        // Animación de lluvia ARI
+        const posAttr = rainGeo.getAttribute('position');
+        for (let i = 0; i < rainCount; i++) {
+          let y = posAttr.getY(i) - dt * 4.2;
+          if (y < 0.05) y = 4.1;
+          posAttr.setY(i, y);
+        }
+        posAttr.needsUpdate = true;
+
+        ariRings.forEach((r, i) => { r.rotation.z = t * (0.18 + i * 0.07) * (i % 2 === 0 ? 1 : -1); });
+        menuItems.forEach((it, i) => { it.userData.node.rotation.y = t * 1.6 + i; });
 
         if (renderer.xr.isPresenting) {
-          const leftTracked = applyXRHandToGlove(handLeft, ctrlLeft, leftGlove);
-          const rightTracked = applyXRHandToGlove(handRight, ctrlRight, rightGlove);
+          const leftOk = syncXRHand(handLeft, ctrlLeft, leftGlove);
+          const rightOk = syncXRHand(handRight, ctrlRight, rightGlove);
 
-          if (leftTracked && isPinching(handLeft) && performance.now() - lastPinchToggle > 900) {
-            lastPinchToggle = performance.now();
+          if (leftOk && detectPinch(handLeft) && performance.now() - lastMenuToggle > 950) {
+            lastMenuToggle = performance.now();
             toggleMenu();
           }
 
-          const idxTip = rightTracked && handRight.joints['index-finger-tip'];
+          const idxTip = rightOk && handRight.joints['index-finger-tip'];
           if (idxTip && idxTip.visible) {
-            idxTip.getWorldPosition(tmpVecA);
-            checkMenuInteraction(tmpVecA, isPinching(handRight));
+            idxTip.getWorldPosition(tmpA);
+            checkMenuHover(tmpA, detectPinch(handRight));
           }
         } else {
           controls.update();
-          poseDesktopGlove(leftGlove, simFist ? 1.15 : 0.08);
-          poseDesktopGlove(rightGlove, simFist ? 1.15 : 0.08);
+          const curl = simFist ? 1.15 : 0.08;
+          Object.values(leftGlove.fingers).forEach((f) => f.joints.forEach((j) => { j.rotation.x = -curl; }));
+          Object.values(rightGlove.fingers).forEach((f) => f.joints.forEach((j) => { j.rotation.x = -curl; }));
 
           if (simPinch) {
-            rightGlove.fingers.thumb.joints[1].rotation.x = -0.8;
-            rightGlove.fingers.index.joints[0].rotation.x = -0.75;
-            rightGlove.fingers.index.joints[1].rotation.x = -0.75;
+            rightGlove.fingers.index.joints[0].rotation.x = -0.78;
+            rightGlove.fingers.index.joints[1].rotation.x = -0.78;
           }
 
           if (simPoint && menuOpen) {
-            rightGlove.root.position.lerp(new THREE.Vector3(-0.08, 1.24, -0.31), 0.1);
-            rightGlove.fingers.index.tip.getWorldPosition(tmpVecA);
-            checkMenuInteraction(tmpVecA, simPinch);
+            rightGlove.root.position.lerp(new THREE.Vector3(-0.08, 1.24, -0.3), 0.12);
+            rightGlove.fingers.index.tip.getWorldPosition(tmpA);
+            checkMenuHover(tmpA, simPinch);
           } else {
-            rightGlove.root.position.lerp(new THREE.Vector3(0.17, 1.15 + Math.sin(t * 1.2) * 0.01, -0.35), 0.1);
+            rightGlove.root.position.lerp(new THREE.Vector3(0.17, 1.15 + Math.sin(t * 1.3) * 0.01, -0.34), 0.12);
           }
-          leftGlove.root.position.y = 1.15 + Math.sin(t * 1.2 + 0.8) * 0.01;
+          leftGlove.root.position.y = 1.15 + Math.sin(t * 1.3 + 0.8) * 0.01;
         }
 
         renderer.render(scene, camera);
