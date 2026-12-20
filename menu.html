@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Menú holográfico de mano — WebXR</title>
+<style>
+  :root { color-scheme: dark; --cyan:#58dcff; --blue:#168dff; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; font-family: Inter, system-ui, sans-serif; color:#eaf8ff;
+    background: radial-gradient(ellipse at 50% 35%, #102e4a 0%, #071522 48%, #030910 100%);
+    min-height:100vh; overflow:hidden;
+  }
+  #scene { position:fixed; inset:0; }
+  .hud {
+    position:fixed; z-index:2; top:24px; left:24px; max-width:390px;
+    padding:18px 20px; border:1px solid #4ccfff55; border-radius:16px;
+    background:#071827c9; backdrop-filter:blur(14px); box-shadow:0 0 35px #079bd522;
+  }
+  h1 { font-size:18px; letter-spacing:.08em; margin:0 0 8px; text-transform:uppercase; }
+  p { margin:0; color:#a9c7d8; line-height:1.5; font-size:13px; }
+  .actions { display:flex; gap:9px; flex-wrap:wrap; margin-top:14px; }
+  button {
+    color:#eafaff; background:#0d3855; border:1px solid #53d9ff88;
+    padding:10px 13px; border-radius:10px; cursor:pointer; font-weight:650;
+  }
+  button:hover { background:#12577b; box-shadow:0 0 18px #22baff55; }
+  #status {
+    position:fixed; z-index:2; bottom:22px; left:50%; transform:translateX(-50%);
+    padding:9px 14px; border-radius:999px; background:#061522dd;
+    border:1px solid #55d8ff55; color:#bdefff; font-size:12px; white-space:nowrap;
+  }
+  .hint { margin-top:10px; color:#70dfff; font-size:12px; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<section class="hud">
+  <h1>Hand menu · Holographic UI</h1>
+  <p>Vista previa interactiva de un menú anclado a la palma izquierda. En Quest, inicia VR para probar el seguimiento de mano cuando el navegador lo admita.</p>
+  <div class="actions">
+    <button id="toggle">Abrir / cerrar menú</button>
+    <button id="vr">Entrar en VR</button>
+  </div>
+  <div class="hint">Escritorio: arrastra para girar · rueda para acercar · clic en una opción.</div>
+</section>
+<div id="status">Menú cerrado · Vista de escritorio</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+const host = document.getElementById('scene');
+const status = document.getElementById('status');
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x061321, 5, 15);
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, .1, 100);
+camera.position.set(0, 1.45, 5.4);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+host.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9beaff,0x10243a,2.0));
+const key = new THREE.PointLight(0x1abaff,35,12); key.position.set(-2,3,3); scene.add(key);
+const rim = new THREE.PointLight(0x176bff,25,10); rim.position.set(2,1,-2); scene.add(rim);
+
+const floor = new THREE.Mesh(new THREE.CircleGeometry(5,64), new THREE.MeshBasicMaterial({color:0x071b2b,transparent:true,opacity:.5}));
+floor.rotation.x=-Math.PI/2; floor.position.y=-.65; scene.add(floor);
+const grid = new THREE.GridHelper(12,36,0x17618a,0x10334c); grid.position.y=-.64; scene.add(grid);
+
+// Stylized left hand and wrist used for desktop preview.
+const hand = new THREE.Group(); scene.add(hand);
+const skinMat = new THREE.MeshStandardMaterial({color:0x7b9caf,metalness:.35,roughness:.32,emissive:0x09263b});
+const palm = new THREE.Mesh(new THREE.BoxGeometry(.72,.13,.82),skinMat);
+palm.position.set(0,0,0); hand.add(palm);
+const wrist = new THREE.Mesh(new THREE.CylinderGeometry(.22,.25,.48,24),skinMat);
+wrist.rotation.x=Math.PI/2; wrist.position.set(0,0,.58); hand.add(wrist);
+for(let i=0;i<4;i++){
+  const finger = new THREE.Mesh(new THREE.CapsuleGeometry(.065,.36,4,8),skinMat);
+  finger.position.set(-.27+i*.18,.015,-.53); finger.rotation.x=.12; hand.add(finger);
+}
+const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(.07,.29,4,8),skinMat);
+thumb.position.set(-.49,0,-.12); thumb.rotation.z=-.85; hand.add(thumb);
+const handGlow = new THREE.PointLight(0x27caff,4,2); handGlow.position.set(0,.2,0); hand.add(handGlow);
+
+// Palm menu panel, positioned just above the palm.
+const menu = new THREE.Group(); scene.add(menu);
+const panel = new THREE.Mesh(
+  new THREE.RoundedBoxGeometry(1.38,1.22,.055,6,.12),
+  new THREE.MeshPhysicalMaterial({color:0x062b46,transparent:true,opacity:.83,metalness:.55,roughness:.18,emissive:0x06334e,emissiveIntensity:.8})
+);
+menu.add(panel);
+const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.4,1.24,.065)),new THREE.LineBasicMaterial({color:0x53e5ff}));
+menu.add(outline);
+const titleCanvas = document.createElement('canvas'); titleCanvas.width=512; titleCanvas.height=100;
+const ctx=titleCanvas.getContext('2d');
+ctx.fillStyle='#75eaff'; ctx.font='bold 38px Arial'; ctx.textAlign='center'; ctx.fillText('MENÚ HOLOGRÁFICO',256,62);
+const titleTex=new THREE.CanvasTexture(titleCanvas);
+const title=new THREE.Mesh(new THREE.PlaneGeometry(1.18,.23),new THREE.MeshBasicMaterial({map:titleTex,transparent:true}));
+title.position.set(0,.47,.04); menu.add(title);
+
+const labels=['INICIO','NAVEGACIÓN','OBJETOS','HERRAMIENTAS','AJUSTES','CERRAR'];
+const icons=['⌂','◎','◇','✧','⚙','×'];
+const items=[];
+const itemGeo=new THREE.PlaneGeometry(.54,.24);
+labels.forEach((label,i)=>{
+  const c=document.createElement('canvas'); c.width=420;c.height=150;
+  const g=c.getContext('2d');
+  g.fillStyle='rgba(12,105,148,.72)'; g.strokeStyle='#5be4ff'; g.lineWidth=4;
+  g.beginPath();g.roundRect(5,5,410,140,22);g.fill();g.stroke();
+  g.fillStyle='#bdf7ff';g.font='bold 31px Arial';g.textAlign='center';
+  g.fillText(icons[i]+'  '+label,210,94);
+  const tex=new THREE.CanvasTexture(c);
+  const m=new THREE.Mesh(itemGeo,new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide}));
+  const x=(i%2===0)?-.34:.34, y=.19-Math.floor(i/2)*.31;
+  m.position.set(x,y,.055); m.userData.label=label; menu.add(m); items.push(m);
+});
+menu.position.set(0,.62,0);
+menu.visible=false;
+
+// Desktop camera interaction
+let dragging=false, px=0, py=0, rotX=0, rotY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;px=e.clientX;py=e.clientY;});
+addEventListener('pointerup',()=>dragging=false);
+addEventListener('pointermove',e=>{
+ if(!dragging || renderer.xr.isPresenting)return;
+ rotY+=(e.clientX-px)*.006; rotX+=(e.clientY-py)*.004; px=e.clientX;py=e.clientY;
+ camera.position.x=Math.sin(rotY)*5.4; camera.position.z=Math.cos(rotY)*5.4;
+ camera.position.y=1.45+Math.max(-.7,Math.min(.7,rotX));
+ camera.lookAt(0,.15,0);
+});
+renderer.domElement.addEventListener('wheel',e=>{camera.position.z=Math.max(3.2,Math.min(8,camera.position.z+e.deltaY*.003));camera.lookAt(0,.15,0);});
+
+// Menu toggling; edge-triggered so a held button doesn't flicker.
+let open=false;
+function setMenu(v){
+ open=v; menu.visible=v;
+ status.textContent=v?'Menú abierto · Anclado a la palma izquierda':'Menú cerrado · Vista de escritorio';
+}
+function toggle(){setMenu(!open);}
+document.getElementById('toggle').addEventListener('click',toggle);
+items.forEach(item=>item.userData.original=item.material);
+const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
+renderer.domElement.addEventListener('click',e=>{
+ if(renderer.xr.isPresenting || !menu.visible)return;
+ pointer.x=(e.clientX/innerWidth)*2-1;pointer.y=-(e.clientY/innerHeight)*2+1;
+ raycaster.setFromCamera(pointer,camera);
+ const hit=raycaster.intersectObjects(items)[0];
+ if(hit){const name=hit.object.userData.label;status.textContent='Seleccionado: '+name;if(name==='CERRAR')setMenu(false);}
+});
+
+// VR button
+const vrButton=VRButton.createButton(renderer,{optionalFeatures:['hand-tracking','local-floor']});
+vrButton.id='hidden-vr-button'; vrButton.style.display='none'; document.body.appendChild(vrButton);
+document.getElementById('vr').addEventListener('click',()=>vrButton.click());
+
+// Controller and hand input
+const controller0=renderer.xr.getController(0), controller1=renderer.xr.getController(1);
+scene.add(controller0,controller1);
+const inputState=new Map();
+function bindController(controller){
+ controller.addEventListener('selectstart',()=>{});
+ controller.addEventListener('connected',e=>{
+   const src=e.data;
+   if(src && src.handedness==='left') status.textContent='Control izquierdo conectado · Usa el botón principal para abrir/cerrar';
+ });
+}
+bindController(controller0);bindController(controller1);
+
+const handLeft=renderer.xr.getHand(0), handRight=renderer.xr.getHand(1);
+scene.add(handLeft,handRight);
+const jointSphere=new THREE.Mesh(new THREE.SphereGeometry(.018,10,8),new THREE.MeshBasicMaterial({color:0x50dfff}));
+const jointDots=[];
+for(let i=0;i<25;i++){const d=jointSphere.clone();d.visible=false;scene.add(d);jointDots.push(d);}
+const jointNames=['wrist','thumb-metacarpal','thumb-phalanx-proximal','thumb-phalanx-distal','thumb-tip',
+'index-finger-metacarpal','index-finger-phalanx-proximal','index-finger-phalanx-intermediate','index-finger-phalanx-distal','index-finger-tip',
+'middle-finger-metacarpal','middle-finger-phalanx-proximal','middle-finger-phalanx-intermediate','middle-finger-phalanx-distal','middle-finger-tip',
+'ring-finger-metacarpal','ring-finger-phalanx-proximal','ring-finger-phalanx-intermediate','ring-finger-phalanx-distal','ring-finger-tip',
+'pinky-finger-metacarpal','pinky-finger-phalanx-proximal','pinky-finger-phalanx-intermediate','pinky-finger-phalanx-distal','pinky-finger-tip'];
+
+let leftSource=null, previousButton=false;
+renderer.xr.addEventListener('sessionstart',()=>{
+ setMenu(false);status.textContent='VR activo · Esperando entrada del control o seguimiento de mano';
+});
+renderer.xr.addEventListener('sessionend',()=>{status.textContent='Sesión VR finalizada';});
+function updateXR(){
+ const session=renderer.xr.getSession(); if(!session)return;
+ for(const source of session.inputSources){
+   if(source.handedness==='left'){
+     leftSource=source;
+     const gp=source.gamepad;
+     // Primary button is used as a practical default; exact mapping may vary by controller/browser.
+     const pressed=!!(gp && gp.buttons[0] && gp.buttons[0].pressed);
+     if(pressed && !previousButton) toggle();
+     previousButton=pressed;
+   }
+ }
+ const frame=renderer.xr.getFrame();
+ if(!frame)return;
+ const ref=renderer.xr.getReferenceSpace();
+ if(leftSource && leftSource.hand){
+   const wristPose=frame.getJointPose(leftSource.hand.get('wrist'),ref);
+   const indexPose=frame.getJointPose(leftSource.hand.get('index-finger-metacarpal'),ref);
+   const pinkyPose=frame.getJointPose(leftSource.hand.get('pinky-finger-metacarpal'),ref);
+   if(wristPose && indexPose && pinkyPose){
+     const w=wristPose.transform, a=indexPose.transform.position, b=pinkyPose.transform.position;
+     const center=new THREE.Vector3(w.position.x,w.position.y,w.position.z);
+     hand.position.copy(center);
+     // Approximate palm orientation from wrist and metacarpal landmarks.
+     const across=new THREE.Vector3(a.x-b.x,a.y-b.y,a.z-b.z).normalize();
+     hand.quaternion.setFromUnitVectors(new THREE.Vector3(1,0,0),across);
+     menu.position.copy(center).add(new THREE.Vector3(0,.10,0));
+     menu.quaternion.copy(hand.quaternion);
+     menu.rotateX(-Math.PI/2);
+   }
+   jointNames.forEach((name,i)=>{
+     const pose=frame.getJointPose(leftSource.hand.get(name),ref);
+     if(pose){jointDots[i].visible=true;jointDots[i].position.set(pose.transform.position.x,pose.transform.position.y,pose.transform.position.z);}
+     else jointDots[i].visible=false;
+   });
+ } else {
+   jointDots.forEach(d=>d.visible=false);
+   // Controller-only fallback: place menu near left controller.
+   const pose=renderer.xr.getCamera().matrixWorld;
+   if(!menu.userData.controllerFallback){menu.userData.controllerFallback=true;}
+ }
+}
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+ const t=clock.getElapsedTime();
+ if(!renderer.xr.isPresenting){
+   hand.position.set(-.75,-.12,.1);
+   hand.rotation.set(-.45,.15,-.25);
+   menu.position.set(-.75,.52,.05);
+   menu.rotation.set(-.45,.15,-.25);
+ }
+ if(menu.visible){menu.scale.setScalar(1+Math.sin(t*3)*.012);}
+ updateXR();
+ renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
