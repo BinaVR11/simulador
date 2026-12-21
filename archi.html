@@ -1,596 +1,255 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Arquitectura XR · Meta Quest 3</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      overflow: hidden;
-      background: #0b121b;
-      color: #eef6ff;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-    #hud {
-      position: fixed;
-      top: 16px;
-      left: 16px;
-      z-index: 5;
-      pointer-events: none;
-      text-shadow: 0 2px 10px rgba(0,0,0,0.55);
-    }
-    #hud h1 { margin: 0; font-size: 16px; letter-spacing: 0.14em; }
-    #hud p { margin: 4px 0 0; font-size: 12px; color: #9fc2dc; }
-    #desktop-panel {
-      position: fixed;
-      top: 16px;
-      right: 16px;
-      width: 260px;
-      z-index: 6;
-      background: rgba(10, 18, 28, 0.85);
-      border: 1px solid rgba(94, 234, 212, 0.35);
-      border-radius: 12px;
-      padding: 14px;
-      backdrop-filter: blur(10px);
-    }
-    .lbl {
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: #8ab0cb;
-      margin: 10px 0 6px;
-      display: flex;
-      justify-content: space-between;
-    }
-    .lbl:first-child { margin-top: 0; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-    }
-    .grid3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-    }
-    button {
-      background: rgba(255,255,255,0.07);
-      color: #eaf4ff;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 7px;
-      padding: 7px 6px;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    button:hover { background: rgba(255,255,255,0.14); }
-    button.active {
-      background: rgba(94, 234, 212, 0.22);
-      border-color: #5eead4;
-      color: #fff;
-    }
-    #hint {
-      position: fixed;
-      bottom: 16px;
-      left: 16px;
-      font-size: 12px;
-      color: rgba(220, 236, 250, 0.75);
-      pointer-events: none;
-    }
-    #xr-btn-wrap {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 10;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Arquitectura XR</title>
+<style>
+:root{--c:#5eead4;--bg:#0c1116;--p:#151d25;--t:#e6edf3}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:var(--bg);color:var(--t);font:13px system-ui,sans-serif}
+#panel{position:fixed;top:12px;left:12px;width:232px;max-height:calc(100% - 90px);overflow:auto;background:var(--p);border:1px solid #27343f;border-radius:10px;padding:12px}
+h1{font-size:16px;margin:0 0 10px;font-weight:600}
+#grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+button{font:inherit;color:var(--t);background:#1d2832;border:1px solid #2c3b47;border-radius:6px;padding:7px;cursor:pointer}
+button.on{border-color:var(--c);color:var(--c)}
+button:focus-visible{outline:2px solid var(--c)}
+p{margin:10px 0 0;color:#9aabb8;line-height:1.5}
+@media(max-width:600px){#panel{width:calc(100% - 24px);max-height:42%}#grid{grid-template-columns:repeat(4,1fr)}p{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
-  <div id="hud">
-    <h1>PROTO LAB · ARQUITECTURA XR</h1>
-    <p>Meta Quest 3 · Hand Tracking · Construcción desde cero</p>
-  </div>
+<aside id="panel"><h1>Arquitectura XR</h1><div id="grid"></div>
+<p>Clic: colocar. Arrastrar: orbitar. Rueda: zoom. Q/E: girar 15°. Z: deshacer.<br>En Quest: pellizco izquierdo abre el menú, derecho coloca, ambos giran y escalan.</p></aside>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {VRButton} from 'three/addons/webxr/VRButton.js';
 
-  <!-- Panel rápido para pruebas en PC (en VR el menú va en tu mano izquierda) -->
-  <div id="desktop-panel">
-    <div class="lbl"><span>Pieza</span><span id="ui-piece">Muro</span></div>
-    <div class="grid" id="d-pieces">
-      <button data-piece="wall" class="active">Muro</button>
-      <button data-piece="floor">Piso</button>
-      <button data-piece="column">Columna</button>
-      <button data-piece="roof">Techo</button>
-      <button data-piece="window">Ventanal</button>
-      <button id="d-undo">Deshacer</button>
-    </div>
-    <div class="lbl"><span>Material</span><span id="ui-mat">Concreto</span></div>
-    <div class="grid3" id="d-mats">
-      <button data-mat="concrete" class="active">Concreto</button>
-      <button data-mat="wood">Madera</button>
-      <button data-mat="brick">Ladrillo</button>
-      <button data-mat="marble">Mármol</button>
-      <button data-mat="slate">Pizarra</button>
-      <button id="d-clear">Limpiar</button>
-    </div>
-    <div class="lbl"><span>Escala maqueta</span><span id="ui-scale">1.00x</span></div>
-    <div class="grid3">
-      <button id="d-scale-down">− Pequeño</button>
-      <button id="d-scale-reset">1:1</button>
-      <button id="d-scale-up">+ Grande</button>
-    </div>
-  </div>
+const CELL=.5,HALF=3,H=1.5,V=THREE.Vector3,CYAN=0x5eead4;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0c1116);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.05,100);camera.position.set(5,5,6);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;renderer.shadowMap.enabled=true;
+document.body.append(renderer.domElement);
+document.body.append(VRButton.createButton(renderer,{optionalFeatures:['local-floor','hand-tracking']}));
+const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.maxPolarAngle=1.5;
+scene.add(new THREE.HemisphereLight(0xdfefff,0x26303a,1.6));
+const sun=new THREE.DirectionalLight(0xffffff,1.8);sun.position.set(3,6,2);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);scene.add(sun);
 
-  <div id="hint">
-    En PC: clic en la cuadrícula para construir · Arrastra para rotar · Rueda para zoom.<br>
-    En Quest 3: abre la mano izquierda para mostrar el menú · Pellizca con la derecha para construir · Pellizca con ambas manos para escalar.
-  </div>
+// Terreno
+const model=new THREE.Group();scene.add(model);
+const ground=new THREE.Mesh(new THREE.BoxGeometry(6,.08,6),new THREE.MeshStandardMaterial({color:0x202a33}));
+ground.position.y=-.042;ground.receiveShadow=true;model.add(ground,new THREE.GridHelper(6,12,CYAN,0x3a4a57));
 
-  <div id="xr-btn-wrap"></div>
+// Texturas procedurales (1 unidad de textura = 1 m)
+function texture(base,draw){
+ const c=document.createElement('canvas');c.width=c.height=512;
+ const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,512,512);draw(g);
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+ return new THREE.MeshStandardMaterial({map:t,roughness:.8});
+}
+const R=n=>Math.random()*n;
+const noise=(g,n,a)=>{for(let i=0;i<n;i++){g.fillStyle=`rgba(${i%2?'255,255,255':'0,0,0'},${R(a)})`;g.fillRect(R(512),R(512),1+R(3),1+R(3));}};
+const veins=(g,n,color,step)=>{g.strokeStyle=color;for(let i=0;i<n;i++){let x=R(512),y=R(512);g.lineWidth=.5+R(2);g.beginPath();g.moveTo(x,y);for(let k=0;k<12;k++){x+=R(step);y+=R(step)-step/2;g.lineTo(x,y);}g.stroke();}};
+const MAT={
+ concreto:texture('#9a9d9e',g=>noise(g,9000,.18)),
+ madera:texture('#9b6a3f',g=>{for(let x=0;x<512;x+=64){g.fillStyle=`rgba(60,30,10,${R(.3)})`;g.fillRect(x,0,62,512);g.fillStyle='#4a2c17';g.fillRect(x+62,0,2,512);}g.strokeStyle='rgba(55,28,10,.35)';for(let i=0;i<120;i++){const x=R(512);g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+R(14),170,x-R(14),340,x,512);g.stroke();}}),
+ ladrillo:texture('#c9bfb2',g=>{for(let r=0;r<16;r++)for(let i=-1;i<4;i++){g.fillStyle=`hsl(${10+R(10)},52%,${36+R(12)}%)`;g.fillRect(i*128+(r%2)*64+3,r*32+3,122,26);}noise(g,4000,.2);}),
+ marmol:texture('#e8e6e1',g=>{noise(g,3000,.06);veins(g,18,'rgba(90,95,105,.45)',60);}),
+ pizarra:texture('#3b444c',g=>{noise(g,7000,.2);veins(g,35,'rgba(150,165,175,.2)',45);})
+};
+const glass=new THREE.MeshStandardMaterial({color:0x9fe8ff,transparent:true,opacity:.3,roughness:.05,metalness:.4});
 
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
+// Piezas
+function box(w,h,d,mat,x=0,y=0,z=0){
+ const geo=new THREE.BoxGeometry(w,h,d),uv=geo.attributes.uv;
+ [[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]].forEach(([a,b],f)=>{for(let i=f*4;i<f*4+4;i++)uv.setXY(i,uv.getX(i)*a,uv.getY(i)*b);});
+ const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;return m;
+}
+function piece(type,mat){
+ const g=new THREE.Group();
+ if(type==='muro')g.add(box(.5,H,.08,mat,0,H/2));
+ if(type==='piso')g.add(box(.5,.05,.5,mat,0,.025));
+ if(type==='columna')g.add(box(.14,H,.14,mat,0,H/2));
+ if(type==='techo')g.add(box(.5,.07,.5,mat,0,H-.035));
+ if(type==='ventanal')g.add(box(.5,.08,.08,mat,0,.04),box(.5,.08,.08,mat,0,H-.04),box(.04,H,.08,mat,-.23,H/2),box(.04,H,.08,mat,.23,H/2),box(.42,H-.16,.02,glass,0,H/2));
+ return g;
+}
 
-  <script type="module">
-    import * as THREE from "three";
-    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-    import { VRButton } from "three/addons/webxr/VRButton.js";
+// Estado y acciones
+const state={type:'muro',mat:'concreto',level:0};
+const placed=new Map(),history=[];
+let tScale=1,tRot=0,ghost,ghostId='';
+const clamp=THREE.MathUtils.clamp;
+function snap(ray){
+ const r=ray.clone().applyMatrix4(model.matrixWorld.clone().invert()),p=new V();
+ if(!r.intersectPlane(new THREE.Plane(new V(0,1,0),-state.level*H),p)||Math.abs(p.x)>HALF||Math.abs(p.z)>HALF)return null;
+ const mid=v=>clamp(Math.floor(v/CELL)*CELL+CELL/2,-HALF+.25,HALF-.25);
+ let x=mid(p.x),z=mid(p.z),rot=0,slot=state.type;
+ if(slot==='columna'){x=Math.round(p.x/CELL)*CELL;z=Math.round(p.z/CELL)*CELL;}
+ if(slot==='muro'||slot==='ventanal'){
+  const dx=p.x-x,dz=p.z-z;slot='pared';
+  if(Math.abs(dx)>Math.abs(dz)){x+=Math.sign(dx)*.25;rot=Math.PI/2;}else z+=(Math.sign(dz)||1)*.25;
+ }
+ return{x,z,rot,y:state.level*H,key:[slot,x,z,state.level].join()};
+}
+function showGhost(s){
+ const id=state.type+state.mat;
+ if(id!==ghostId){
+  if(ghost)model.remove(ghost);
+  ghost=piece(state.type,new THREE.MeshBasicMaterial({color:CYAN,transparent:true,opacity:.4,depthWrite:false}));
+  ghost.traverse(o=>{if(o.isMesh){o.material=ghost.children[0].material;o.castShadow=false;}});
+  model.add(ghost);ghostId=id;
+ }
+ ghost.visible=!!s;
+ if(s){ghost.position.set(s.x,s.y,s.z);ghost.rotation.y=s.rot;}
+}
+function place(s){
+ if(!s)return;
+ const obj=piece(state.type,MAT[state.mat]);obj.position.set(s.x,s.y,s.z);obj.rotation.y=s.rot;
+ const prev=placed.get(s.key);if(prev)model.remove(prev);
+ model.add(obj);placed.set(s.key,obj);history.push({key:s.key,prev});
+}
+function undo(){
+ const a=history.pop();if(!a)return;
+ model.remove(placed.get(a.key));
+ if(a.prev){model.add(a.prev);placed.set(a.key,a.prev);}else placed.delete(a.key);
+}
 
-    // --- Escena base ---
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x162230);
-    scene.fog = new THREE.Fog(0x162230, 12, 34);
+const BTN=[['muro','Muro'],['concreto','Concreto'],['piso','Losa'],['madera','Madera'],['columna','Columna'],['ladrillo','Ladrillo'],['techo','Techo'],['marmol','Mármol'],['ventanal','Ventanal'],['pizarra','Pizarra'],['s-','Escala −'],['s+','Escala +'],['g-','Girar −15°'],['g+','Girar +15°'],['nivel','Nivel'],['undo','Deshacer']];
+const label=([id,t])=>id==='nivel'?`Nivel ${state.level+1} de 3`:t;
+function act(id){
+ if(MAT[id])state.mat=id;
+ else if(id==='s-'||id==='s+')tScale=clamp(tScale*(id==='s+'?1.15:1/1.15),.35,3);
+ else if(id==='g-'||id==='g+')tRot+=(id==='g+'?1:-1)*Math.PI/12;
+ else if(id==='nivel')state.level=(state.level+1)%3;
+ else if(id==='undo')undo();
+ else state.type=id;
+ refresh();
+}
 
-    const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 60);
-    camera.position.set(0, 1.8, 3.2);
+// Panel PC y menú 3D
+const dom=BTN.map(b=>{const e=document.createElement('button');e.onclick=()=>act(b[0]);document.getElementById('grid').append(e);return e;});
+const mc=document.createElement('canvas');mc.width=512;mc.height=640;
+const mtex=new THREE.CanvasTexture(mc);mtex.colorSpace=THREE.SRGBColorSpace;
+const menu=new THREE.Mesh(new THREE.PlaneGeometry(.24,.3),new THREE.MeshBasicMaterial({map:mtex,side:THREE.DoubleSide}));
+menu.visible=false;scene.add(menu);
+function refresh(){
+ const g=mc.getContext('2d');g.fillStyle='#0c1116';g.fillRect(0,0,512,640);
+ g.font='600 30px system-ui';g.textAlign='center';g.textBaseline='middle';
+ BTN.forEach((b,i)=>{
+  const on=b[0]===state.type||b[0]===state.mat,x=(i%2)*256,y=(i>>1)*80;
+  dom[i].textContent=label(b);dom[i].classList.toggle('on',on);
+  g.fillStyle=on?'#5eead4':'#1d2832';g.fillRect(x+6,y+6,244,68);
+  g.fillStyle=on?'#0c1116':'#e6edf3';g.fillText(label(b),x+128,y+40);
+ });
+ mtex.needsUpdate=true;
+}
+const menuId=uv=>BTN[clamp(Math.floor((1-uv.y)*8),0,7)*2+(uv.x<.5?0:1)][0];
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(innerWidth, innerHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.xr.enabled = true;
-    document.body.appendChild(renderer.domElement);
+// PC
+const caster=new THREE.Raycaster(),mouse=new THREE.Vector2();let down=null;
+const el=renderer.domElement;
+function mouseRay(e){mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);caster.setFromCamera(mouse,camera);return caster.ray;}
+el.addEventListener('pointermove',e=>{if(!renderer.xr.isPresenting)showGhost(snap(mouseRay(e)));});
+el.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+el.addEventListener('pointerup',e=>{if(down&&e.button===0&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6)place(snap(mouseRay(e)));down=null;});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='z')act('undo');if(k==='q')act('g-');if(k==='e')act('g+');});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 
-    const vrBtn = VRButton.createButton(renderer);
-    document.getElementById("xr-btn-wrap").appendChild(vrBtn);
+// XR: manos y mandos
+const dot=new THREE.SphereGeometry(1,8,6),dotMat=new THREE.MeshBasicMaterial({color:CYAN});
+const inputs=[0,1].map(i=>{
+ const ray=renderer.xr.getController(i),hand=renderer.xr.getHand(i);
+ const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V(),new V(0,0,-1.5)]),new THREE.LineBasicMaterial({color:CYAN,transparent:true,opacity:.5}));
+ ray.add(line);scene.add(ray,hand);
+ const s={ray,hand,line,side:'',isHand:false,pinch:false,used:false,target:null,touch:false,point:new V()};
+ ray.addEventListener('connected',e=>{s.side=e.data.handedness;s.isHand=!!e.data.hand;});
+ ray.addEventListener('disconnected',()=>{s.side='';s.pinch=false;});
+ ray.addEventListener('selectstart',()=>{if(!s.isHand)start(s);});
+ ray.addEventListener('selectend',()=>{if(!s.isHand)end(s);});
+ ray.addEventListener('squeezestart',()=>{if(s.side==='left')menu.visible=!menu.visible;});
+ return s;
+});
+function rayOf(s){
+ const o=new V().setFromMatrixPosition(s.ray.matrixWorld);
+ return new THREE.Ray(o,new V(0,0,-1).transformDirection(s.ray.matrixWorld));
+}
+function menuHit(s){
+ if(!menu.visible||s.side!=='right')return null;
+ const r=rayOf(s);caster.set(r.origin,r.direction);
+ return caster.intersectObject(menu)[0];
+}
+function start(s){
+ s.pinch=true;s.used=s.touch;s.target=null;
+ if(s.side!=='right'||s.used)return;
+ const h=menuHit(s);
+ if(h){act(menuId(h.uv));s.used=true;}else s.target=snap(rayOf(s));
+}
+function end(s){
+ if(s.pinch&&!s.used){
+  if(s.side==='right')place(s.target);
+  if(s.side==='left')menu.visible=!menu.visible;
+ }
+ s.pinch=false;
+}
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.8, -1.2);
-    controls.enableDamping = true;
-    controls.update();
+let two=null;
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function updateXR(){
+ let near=false;
+ for(const s of inputs){
+  const j=s.hand.joints,th=j&&j['thumb-tip'],ix=j&&j['index-finger-tip'];
+  if(!s.isHand){s.point.setFromMatrixPosition(s.ray.matrixWorld);continue;}
+  Object.values(j).forEach(o=>{if(!o.children.length){const m=new THREE.Mesh(dot,dotMat);m.scale.setScalar(.006);o.add(m);}});
+  if(!th||!ix||!th.visible){s.pinch=false;continue;}
+  const d=th.position.distanceTo(ix.position);
+  s.point.addVectors(th.position,ix.position).multiplyScalar(.5);
+  // Toque directo del menú con el índice derecho
+  if(s.side==='right'&&menu.visible){
+   const p=menu.worldToLocal(ix.position.clone()),inside=Math.abs(p.x)<.12&&Math.abs(p.y)<.15;
+   if(inside&&Math.abs(p.z)<.012&&!s.touch){s.touch=s.used=true;act(menuId({x:p.x/.24+.5,y:p.y/.3+.5}));}
+   else if(!inside||Math.abs(p.z)>.03)s.touch=false;
+   near=inside&&Math.abs(p.z)<.06;
+  }else s.touch=false;
+  if(!s.pinch&&d<.02)start(s);else if(s.pinch&&d>.04)end(s);
+ }
+ const L=inputs.find(s=>s.side==='left'),Rt=inputs.find(s=>s.side==='right');
+ if(L&&Rt&&L.pinch&&Rt.pinch){
+  const v=Rt.point.clone().sub(L.point),len=v.length(),yaw=Math.atan2(v.x,v.z),roll=Math.atan2(v.y,Math.hypot(v.x,v.z));
+  if(!two)two={len,yaw,roll,s:tScale,r:tRot};
+  tScale=clamp(two.s*len/Math.max(two.len,.05),.35,3);
+  tRot=two.r+wrap(yaw-two.yaw)+(roll-two.roll);
+  L.used=Rt.used=true;
+ }else two=null;
+ const wrist=L&&L.isHand?L.hand.joints.wrist:L&&L.ray;
+ if(menu.visible&&wrist){
+  menu.position.setFromMatrixPosition(wrist.matrixWorld).add(new V(0,.2,0));
+  menu.lookAt(new V().setFromMatrixPosition(camera.matrixWorld));
+ }
+ for(const s of inputs){
+  const h=menuHit(s);s.line.visible=s.side==='right';s.line.scale.z=h?h.distance/1.5:1;
+  if(s.side==='right')showGhost(h||near||two?null:s.pinch?s.target:snap(rayOf(s)));
+ }
+}
 
-    // Iluminación
-    scene.add(new THREE.HemisphereLight(0xdceeff, 0x3b4856, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff4e0, 1.8);
-    sun.position.set(5, 9, 4);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    scene.add(sun);
+renderer.xr.addEventListener('sessionstart',()=>{orbit.enabled=false;tScale=.35;model.scale.setScalar(.35);model.position.set(0,.8,-1.5);});
+renderer.xr.addEventListener('sessionend',()=>{orbit.enabled=true;tScale=1;model.position.set(0,0,0);menu.visible=false;camera.position.set(5,5,6);orbit.update();});
 
-    // Suelo de entorno general
-    const floorEnv = new THREE.Mesh(
-      new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshStandardMaterial({ color: 0x202b38, roughness: 0.95 })
-    );
-    floorEnv.rotation.x = -Math.PI / 2;
-    floorEnv.receiveShadow = true;
-    scene.add(floorEnv);
-
-    // --- Grupo raíz de la casa (permite escalarla completa) ---
-    const buildRoot = new THREE.Group();
-    buildRoot.position.set(0, 0, -1.6);
-    scene.add(buildRoot);
-
-    const GRID_SIZE = 4.0;
-    const GRID_DIV = 8; // celdas de 0.5m
-    const CELL = GRID_SIZE / GRID_DIV;
-
-    const buildGrid = new THREE.GridHelper(GRID_SIZE, GRID_DIV, 0x5eead4, 0x3a556a);
-    buildGrid.position.y = 0.005;
-    buildRoot.add(buildGrid);
-
-    const buildPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
-    buildPlane.rotation.x = -Math.PI / 2;
-    buildRoot.add(buildPlane);
-
-    // --- Texturas procedurales ---
-    function makeTex(type) {
-      const s = 256;
-      const c = document.createElement("canvas");
-      c.width = c.height = s;
-      const ctx = c.getContext("2d");
-
-      if (type === "concrete") {
-        ctx.fillStyle = "#9ca3a9";
-        ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 2500; i++) {
-          const v = 135 + Math.floor(Math.random() * 40);
-          ctx.fillStyle = `rgba(${v},${v},${v},0.2)`;
-          ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
-        }
-      } else if (type === "wood") {
-        ctx.fillStyle = "#9c6a42";
-        ctx.fillRect(0, 0, s, s);
-        for (let y = 0; y < s; y += 2) {
-          const v = 120 + Math.floor(Math.sin(y * 0.1) * 14 + (Math.random() - 0.5) * 14);
-          ctx.fillStyle = `rgb(${v + 26},${v - 18},${v - 48})`;
-          ctx.fillRect(0, y, s, 2);
-        }
-      } else if (type === "brick") {
-        ctx.fillStyle = "#c9c4bc";
-        ctx.fillRect(0, 0, s, s);
-        const rows = 6, cols = 3, bh = s / rows, bw = s / cols;
-        for (let r = 0; r < rows; r++) {
-          const off = (r % 2) * (bw / 2);
-          for (let col = -1; col <= cols; col++) {
-            const t = 148 + Math.floor(Math.random() * 32);
-            ctx.fillStyle = `rgb(${t + 16},${t - 58},${t - 76})`;
-            ctx.fillRect(col * bw + off + 2, r * bh + 2, bw - 4, bh - 4);
-          }
-        }
-      } else if (type === "marble") {
-        ctx.fillStyle = "#ebe8e2";
-        ctx.fillRect(0, 0, s, s);
-        ctx.strokeStyle = "rgba(120,122,126,0.32)";
-        for (let i = 0; i < 10; i++) {
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          let x = Math.random() * s, y = 0;
-          ctx.moveTo(x, y);
-          while (y < s) {
-            x += (Math.random() - 0.5) * 32;
-            y += 20;
-            ctx.lineTo(x, y);
-          }
-          ctx.stroke();
-        }
-      } else if (type === "slate") {
-        ctx.fillStyle = "#3f464f";
-        ctx.fillRect(0, 0, s, s);
-        ctx.strokeStyle = "rgba(25,30,36,0.5)";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(0, 0, s / 2, s / 2);
-        ctx.strokeRect(s / 2, s / 2, s / 2, s / 2);
-      }
-
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
-
-    const MATERIALS = {
-      concrete: new THREE.MeshStandardMaterial({ map: makeTex("concrete"), roughness: 0.85 }),
-      wood:     new THREE.MeshStandardMaterial({ map: makeTex("wood"), roughness: 0.65 }),
-      brick:    new THREE.MeshStandardMaterial({ map: makeTex("brick"), roughness: 0.9 }),
-      marble:   new THREE.MeshStandardMaterial({ map: makeTex("marble"), roughness: 0.25 }),
-      slate:    new THREE.MeshStandardMaterial({ map: makeTex("slate"), roughness: 0.7 })
-    };
-
-    const PIECE_DEFS = {
-      wall:   { label: "Muro",    size: [CELL, 0.5, 0.08], yOffset: 0.25 },
-      floor:  { label: "Piso",    size: [CELL, 0.06, CELL], yOffset: 0.03 },
-      column: { label: "Columna", size: [0.12, 0.5, 0.12], yOffset: 0.25 },
-      roof:   { label: "Techo",   size: [CELL, 0.08, CELL], yOffset: 0.54 },
-      window: { label: "Ventanal",size: [CELL, 0.5, 0.04], yOffset: 0.25, glass: true }
-    };
-
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xaee6ff,
-      transparent: true,
-      opacity: 0.38,
-      roughness: 0.08,
-      metalness: 0.1
-    });
-
-    // Estado
-    let activePiece = "wall";
-    let activeMat = "concrete";
-    let buildScale = 1.0;
-    const placedPieces = [];
-
-    // Previsualización (fantasma)
-    const ghostMat = new THREE.MeshBasicMaterial({
-      color: 0x5eead4,
-      transparent: true,
-      opacity: 0.45,
-      wireframe: false
-    });
-    let ghost = new THREE.Mesh(new THREE.BoxGeometry(...PIECE_DEFS.wall.size), ghostMat);
-    ghost.visible = false;
-    buildRoot.add(ghost);
-
-    function updateGhostGeo() {
-      ghost.geometry.dispose();
-      ghost.geometry = new THREE.BoxGeometry(...PIECE_DEFS[activePiece].size);
-    }
-
-    function setPiece(key) {
-      activePiece = key;
-      document.getElementById("ui-piece").textContent = PIECE_DEFS[key].label;
-      document.querySelectorAll("#d-pieces button[data-piece]").forEach(b => {
-        b.classList.toggle("active", b.dataset.piece === key);
-      });
-      updateGhostGeo();
-      refreshHandMenuHighlight();
-    }
-
-    function setMat(key) {
-      activeMat = key;
-      document.getElementById("ui-mat").textContent = key.charAt(0).toUpperCase() + key.slice(1);
-      document.querySelectorAll("#d-mats button[data-mat]").forEach(b => {
-        b.classList.toggle("active", b.dataset.mat === key);
-      });
-      refreshHandMenuHighlight();
-    }
-
-    function setScale(val) {
-      buildScale = THREE.MathUtils.clamp(val, 0.35, 3.0);
-      buildRoot.scale.setScalar(buildScale);
-      document.getElementById("ui-scale").textContent = `${buildScale.toFixed(2)}x`;
-    }
-
-    function placePiece(localPos) {
-      const def = PIECE_DEFS[activePiece];
-      const gx = Math.round(localPos.x / CELL) * CELL;
-      const gz = Math.round(localPos.z / CELL) * CELL;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(...def.size),
-        def.glass ? glassMat : MATERIALS[activeMat]
-      );
-      mesh.position.set(gx, def.yOffset, gz);
-      mesh.castShadow = !def.glass;
-      mesh.receiveShadow = true;
-      buildRoot.add(mesh);
-      placedPieces.push(mesh);
-    }
-
-    function undoPiece() {
-      const last = placedPieces.pop();
-      if (last) {
-        buildRoot.remove(last);
-        last.geometry.dispose();
-      }
-    }
-
-    function clearPieces() {
-      while (placedPieces.length) undoPiece();
-    }
-
-    // Controles PC
-    document.querySelectorAll("#d-pieces button[data-piece]").forEach(b => b.onclick = () => setPiece(b.dataset.piece));
-    document.querySelectorAll("#d-mats button[data-mat]").forEach(b => b.onclick = () => setMat(b.dataset.mat));
-    document.getElementById("d-undo").onclick = undoPiece;
-    document.getElementById("d-clear").onclick = clearPieces;
-    document.getElementById("d-scale-down").onclick = () => setScale(buildScale - 0.15);
-    document.getElementById("d-scale-up").onclick = () => setScale(buildScale + 0.15);
-    document.getElementById("d-scale-reset").onclick = () => setScale(1.0);
-
-    // Raycast PC
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    let downX = 0, downY = 0;
-
-    renderer.domElement.addEventListener("pointermove", e => {
-      if (renderer.xr.isPresenting) return;
-      pointer.x = (e.clientX / innerWidth) * 2 - 1;
-      pointer.y = -(e.clientY / innerHeight) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hit = raycaster.intersectObject(buildPlane, false)[0];
-      if (hit) {
-        const local = buildRoot.worldToLocal(hit.point.clone());
-        ghost.visible = true;
-        ghost.position.set(
-          Math.round(local.x / CELL) * CELL,
-          PIECE_DEFS[activePiece].yOffset,
-          Math.round(local.z / CELL) * CELL
-        );
-      } else {
-        ghost.visible = false;
-      }
-    });
-
-    renderer.domElement.addEventListener("pointerdown", e => { downX = e.clientX; downY = e.clientY; });
-    renderer.domElement.addEventListener("pointerup", e => {
-      if (renderer.xr.isPresenting || Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
-      pointer.x = (e.clientX / innerWidth) * 2 - 1;
-      pointer.y = -(e.clientY / innerHeight) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hit = raycaster.intersectObject(buildPlane, false)[0];
-      if (hit) placePiece(buildRoot.worldToLocal(hit.point.clone()));
-    });
-
-    // --- WebXR Hand Tracking (Meta Quest 3) ---
-    const leftHand = renderer.xr.getHand(0);
-    const rightHand = renderer.xr.getHand(1);
-    scene.add(leftHand, rightHand);
-
-    // Puntero simple en el índice derecho
-    const rightTipDot = new THREE.Mesh(
-      new THREE.SphereGeometry(0.012, 12, 12),
-      new THREE.MeshBasicMaterial({ color: 0x5eead4 })
-    );
-    scene.add(rightTipDot);
-
-    // Menú 3D flotante anclado a la mano izquierda al abrirla
-    const handMenu = new THREE.Group();
-    handMenu.visible = false;
-    scene.add(handMenu);
-
-    const menuBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.32, 0.24),
-      new THREE.MeshBasicMaterial({ color: 0x071522, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-    );
-    handMenu.add(menuBg);
-
-    const menuButtons = [];
-    function makeLabelTex(text, active = false) {
-      const c = document.createElement("canvas");
-      c.width = 160; c.height = 56;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = active ? "#125c54" : "#162a3d";
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.strokeStyle = active ? "#5eead4" : "#3a5f7d";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, c.width - 4, c.height - 4);
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 24px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, c.width / 2, c.height / 2);
-      return new THREE.CanvasTexture(c);
-    }
-
-    function addMenuBtn(label, x, y, w, h, action, group, key) {
-      const mat = new THREE.MeshBasicMaterial({ map: makeLabelTex(label, false) });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-      mesh.position.set(x, y, 0.004);
-      mesh.userData = { label, action, group, key };
-      handMenu.add(mesh);
-      menuButtons.push(mesh);
-    }
-
-    // Fila 1: Piezas
-    addMenuBtn("Muro",    -0.11,  0.075, 0.088, 0.036, () => setPiece("wall"),   "piece", "wall");
-    addMenuBtn("Piso",     0.00,  0.075, 0.088, 0.036, () => setPiece("floor"),  "piece", "floor");
-    addMenuBtn("Techo",    0.11,  0.075, 0.088, 0.036, () => setPiece("roof"),   "piece", "roof");
-    // Fila 2: Más piezas
-    addMenuBtn("Columna", -0.06,  0.028, 0.11,  0.036, () => setPiece("column"), "piece", "column");
-    addMenuBtn("Ventanal", 0.06,  0.028, 0.11,  0.036, () => setPiece("window"), "piece", "window");
-    // Fila 3: Materiales
-    addMenuBtn("Concreto",-0.11, -0.022, 0.088, 0.034, () => setMat("concrete"), "mat", "concrete");
-    addMenuBtn("Madera",   0.00, -0.022, 0.088, 0.034, () => setMat("wood"),     "mat", "wood");
-    addMenuBtn("Ladrillo", 0.11, -0.022, 0.088, 0.034, () => setMat("brick"),    "mat", "brick");
-    // Fila 4: Escala y deshacer
-    addMenuBtn("− Escala",-0.10, -0.078, 0.095, 0.036, () => setScale(buildScale - 0.18), "act", "down");
-    addMenuBtn("+ Escala", 0.00, -0.078, 0.095, 0.036, () => setScale(buildScale + 0.18), "act", "up");
-    addMenuBtn("Deshacer", 0.10, -0.078, 0.095, 0.036, () => undoPiece(),                 "act", "undo");
-
-    function refreshHandMenuHighlight() {
-      menuButtons.forEach(b => {
-        const isAct = (b.userData.group === "piece" && b.userData.key === activePiece) ||
-                      (b.userData.group === "mat"   && b.userData.key === activeMat);
-        b.material.map.dispose();
-        b.material.map = makeLabelTex(b.userData.label, isAct);
-      });
-    }
-    refreshHandMenuHighlight();
-
-    // Detección de mano abierta (distancia muñeca -> punta dedo medio)
-    function isPalmOpen(hand) {
-      const w = hand.joints["wrist"];
-      const tip = hand.joints["middle-finger-tip"];
-      const idx = hand.joints["index-finger-tip"];
-      if (!w || !tip || !idx) return false;
-      return w.position.distanceTo(tip.position) > 0.13 && w.position.distanceTo(idx.position) > 0.12;
-    }
-
-    function isPinching(hand) {
-      const t = hand.joints["thumb-tip"];
-      const i = hand.joints["index-finger-tip"];
-      if (!t || !i) return false;
-      return t.position.distanceTo(i.position) < 0.028;
-    }
-
-    let lastActionTime = 0;
-    let twoHandStartDist = null;
-    let twoHandStartScale = 1.0;
-
-    function updateXRHands(time) {
-      const lReady = leftHand.joints && leftHand.joints["wrist"];
-      const rReady = rightHand.joints && rightHand.joints["index-finger-tip"];
-
-      // Menú en mano izquierda al abrir la palma
-      if (lReady && isPalmOpen(leftHand)) {
-        handMenu.visible = true;
-        handMenu.position.copy(leftHand.joints["wrist"].position).add(new THREE.Vector3(0, 0.16, 0));
-        handMenu.lookAt(camera.position);
-      } else {
-        handMenu.visible = false;
-      }
-
-      // Escalar con las dos manos pellizcando
-      if (lReady && rReady && isPinching(leftHand) && isPinching(rightHand)) {
-        const d = leftHand.joints["index-finger-tip"].position.distanceTo(
-          rightHand.joints["index-finger-tip"].position
-        );
-        if (twoHandStartDist === null) {
-          twoHandStartDist = Math.max(0.05, d);
-          twoHandStartScale = buildScale;
-        } else {
-          setScale(twoHandStartScale * (d / twoHandStartDist));
-        }
-        return;
-      } else {
-        twoHandStartDist = null;
-      }
-
-      // Mano derecha: tocar botón del menú o construir en la cuadrícula
-      if (rReady) {
-        const tipPos = rightHand.joints["index-finger-tip"].position;
-        rightTipDot.visible = true;
-        rightTipDot.position.copy(tipPos);
-
-        // Interacción directa con los botones del menú flotante
-        if (handMenu.visible && time - lastActionTime > 450) {
-          for (const btn of menuButtons) {
-            const btnWorld = btn.getWorldPosition(new THREE.Vector3());
-            if (tipPos.distanceTo(btnWorld) < 0.045) {
-              btn.userData.action();
-              lastActionTime = time;
-              return;
-            }
-          }
-        }
-
-        // Pellizco derecho para colocar pieza sobre la cuadrícula
-        const rayOrigin = tipPos.clone();
-        const dir = new THREE.Vector3(0, -0.35, -1).applyQuaternion(camera.quaternion).normalize();
-        raycaster.set(rayOrigin, dir);
-        const hit = raycaster.intersectObject(buildPlane, false)[0];
-        if (hit) {
-          const local = buildRoot.worldToLocal(hit.point.clone());
-          ghost.visible = true;
-          ghost.position.set(
-            Math.round(local.x / CELL) * CELL,
-            PIECE_DEFS[activePiece].yOffset,
-            Math.round(local.z / CELL) * CELL
-          );
-          if (isPinching(rightHand) && time - lastActionTime > 420) {
-            placePiece(local);
-            lastActionTime = time;
-          }
-        } else {
-          ghost.visible = false;
-        }
-      } else {
-        rightTipDot.visible = false;
-      }
-    }
-
-    window.addEventListener("resize", () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
-    });
-
-    renderer.setAnimationLoop((time) => {
-      if (renderer.xr.isPresenting) {
-        updateXRHands(time);
-      } else {
-        controls.update();
-      }
-      renderer.render(scene, camera);
-    });
-  </script>
+refresh();
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+ const k=1-Math.exp(-12*Math.min(clock.getDelta(),.1));
+ model.scale.setScalar(THREE.MathUtils.lerp(model.scale.x,tScale,k));
+ model.rotation.y=THREE.MathUtils.lerp(model.rotation.y,tRot,k);
+ model.updateMatrixWorld();
+ if(renderer.xr.isPresenting)updateXR();else orbit.update();
+ renderer.render(scene,camera);
+});
+</script>
 </body>
 </html>
