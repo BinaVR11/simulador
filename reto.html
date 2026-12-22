@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Cámara de Arcilla VR — Escape Room WebXR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Import map para Three.js ES Modules desde CDN -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #161320;
+      font-family: 'Inter', sans-serif;
+      color: #f4efe6;
+      user-select: none;
+    }
+    h1, h2, h3, .clay-font {
+      font-family: 'Fredoka', 'Inter', sans-serif;
+    }
+
+    /* Estilo Claymorphism para la interfaz */
+    .clay-panel {
+      background: linear-gradient(145deg, rgba(48, 41, 66, 0.88), rgba(29, 24, 42, 0.92));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 242, 224, 0.14);
+      border-radius: 26px;
+      box-shadow:
+        12px 16px 32px rgba(7, 5, 14, 0.65),
+        inset 3px 3px 8px rgba(255, 255, 255, 0.1),
+        inset -4px -5px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    .clay-btn {
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.4),
+        inset 2px 3px 6px rgba(255, 255, 255, 0.2),
+        inset -2px -4px 7px rgba(0, 0, 0, 0.28);
+      transition: transform 0.16s cubic-bezier(.22,1,.36,1), box-shadow 0.16s ease, filter 0.16s ease;
+      cursor: pointer;
+    }
+    .clay-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+    .clay-btn:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow:
+        0 3px 8px rgba(0, 0, 0, 0.45),
+        inset 2px 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .clay-pill {
+      border-radius: 9999px;
+      background: rgba(34, 28, 49, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 240, 220, 0.14);
+      box-shadow:
+        0 6px 16px rgba(0, 0, 0, 0.45),
+        inset 1px 2px 4px rgba(255, 255, 255, 0.12),
+        inset -2px -2px 5px rgba(0, 0, 0, 0.3);
+    }
+
+    @keyframes pulseDanger {
+      0%, 100% { transform: scale(1); color: #ff8e8e; box-shadow: 0 0 18px rgba(255, 90, 90, 0.45); }
+      50% { transform: scale(1.06); color: #ff4d4d; box-shadow: 0 0 28px rgba(255, 60, 60, 0.8); }
+    }
+    .timer-danger {
+      animation: pulseDanger 0.9s infinite ease-in-out;
+      border-color: rgba(255, 95, 95, 0.65) !important;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+  </style>
+</head>
+<body>
+
+  <!-- Contenedor del lienzo 3D / WebXR -->
+  <div id="canvas-container"></div>
+
+  <!-- HUD Superior minimalista durante la partida -->
+  <div id="hud" class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2 pointer-events-none hidden">
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <div class="clay-pill px-4 py-2 flex items-center gap-2 text-xs sm:text-sm font-semibold text-amber-100">
+        <span id="hud-level" class="text-amber-300">Nivel 1: Fácil</span>
+        <span class="opacity-40">|</span>
+        <span id="hud-riddle">Acertijo 1/3</span>
+      </div>
+      <div id="hud-timer-box" class="clay-pill px-4 py-2 flex items-center gap-2 text-sm sm:text-base font-bold text-teal-200 tabular-nums">
+        <span>⏱</span>
+        <span id="hud-timer">03:00</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-hint" class="clay-btn bg-amber-600/80 hover:bg-amber-500/90 text-amber-50 px-3.5 py-2 text-xs sm:text-sm font-semibold">
+        💡 Ver Pista Sutil
+      </button>
+      <button id="btn-sound-hud" class="clay-btn bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 px-3 py-2 text-xs sm:text-sm font-semibold" title="Alternar sonido">
+        🔊
+      </button>
+      <button id="btn-menu-hud" class="clay-btn bg-purple-700/80 hover:bg-purple-600/90 text-purple-50 px-3.5 py-2 text-xs sm:text-sm font-semibold">
+        ☰ Menú
+      </button>
+    </div>
+  </div>
+
+  <!-- Banner inferior de pista / instrucción corta -->
+  <div id="hint-banner" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-xl w-[92%] clay-panel px-5 py-3 text-center pointer-events-none hidden transition-all duration-300">
+    <p id="hint-title" class="text-[11px] uppercase tracking-widest text-amber-300 font-bold mb-0.5">Pista Sutil del Cuarto</p>
+    <p id="hint-text" class="text-xs sm:text-sm text-amber-50/95 leading-snug"></p>
+  </div>
+
+  <!-- Notificación flotante (reemplaza alert()) -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 clay-pill px-6 py-2.5 text-sm sm:text-base font-semibold text-white pointer-events-none opacity-0 transition-opacity duration-300"></div>
+
+  <!-- Controles táctiles discretos para rotar vista en escritorio/móvil -->
+  <div id="controls-tip" class="fixed bottom-20 right-4 z-10 text-[11px] text-amber-100/60 bg-black/30 px-3 py-1.5 rounded-full pointer-events-none hidden sm:block">
+    🖱 Arrastra para mirar • Clic para interactuar con arcilla • Quest 3: Pellizco con guantes
+  </div>
+
+  <!-- MENÚ PRINCIPAL FLOTANTE -->
+  <div id="menu-overlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#100d18]/70 backdrop-blur-sm">
+    <div class="clay-panel w-full max-w-lg p-6 sm:p-8 text-center relative overflow-hidden">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/20 border border-teal-300/30 text-teal-200 text-xs font-semibold mb-3">
+        <span>Meta Quest 3 WebXR</span>
+        <span>•</span>
+        <span>Hand Tracking + Guantes</span>
+      </div>
+
+      <h1 class="clay-font text-3xl sm:text-4xl font-bold text-amber-100 tracking-wide drop-shadow mb-2">
+        Cámara de Arcilla VR
+      </h1>
+      <p class="text-xs sm:text-sm text-purple-100/80 mb-6 leading-relaxed">
+        Tres cuartos de suspenso en estilo <strong>low-poly claymorphism</strong>.
+        Observa la pista sutil de cada sala y resuelve los 3 acertijos usando únicamente tus manos enguantadas antes de que se agote el tiempo.
+      </p>
+
+      <!-- Selector de Nivel -->
+      <div class="grid grid-cols-3 gap-2.5 mb-5">
+        <button data-level="1" class="level-select-btn clay-btn bg-teal-600/90 text-white py-2.5 px-2 text-xs sm:text-sm font-semibold ring-2 ring-amber-200">
+          Nivel 1<br/><span class="text-[10px] font-normal opacity-90">Fácil • 3:00</span>
+        </button>
+        <button data-level="2" class="level-select-btn clay-btn bg-slate-700/85 text-slate-100 py-2.5 px-2 text-xs sm:text-sm font-semibold">
+          Nivel 2<br/><span class="text-[10px] font-normal opacity-90">Medio • 2:30</span>
+        </button>
+        <button data-level="3" class="level-select-btn clay-btn bg-slate-700/85 text-slate-100 py-2.5 px-2 text-xs sm:text-sm font-semibold">
+          Nivel 3<br/><span class="text-[10px] font-normal opacity-90">Difícil • 2:00</span>
+        </button>
+      </div>
+
+      <!-- Botón principal Iniciar -->
+      <button id="btn-start" class="clay-btn w-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 clay-font text-lg font-bold py-3.5 mb-3">
+        ▶ Iniciar Experiencia
+      </button>
+
+      <!-- Botón Entrar en VR (Meta Quest 3) y Sonido -->
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="btn-vr" class="clay-btn flex-1 bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-3 px-4 text-sm font-semibold flex items-center justify-center gap-2">
+          <span>🥽</span>
+          <span id="btn-vr-label">Entrar en VR (Quest 3)</span>
+        </button>
+        <button id="btn-sound-menu" class="clay-btn bg-slate-700/90 text-amber-100 py-3 px-4 text-sm font-semibold">
+          Sonido: ON
+        </button>
+      </div>
+
+      <p id="vr-status" class="mt-3 text-[11px] text-amber-200/75 min-h-[16px]"></p>
+    </div>
+  </div>
+
+  <!-- MODAL DE RESULTADO (Victoria / Nivel Completado / Tiempo Agotado) -->
+  <div id="result-overlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#100d18]/75 backdrop-blur-sm hidden">
+    <div class="clay-panel w-full max-w-md p-7 text-center">
+      <div id="result-emoji" class="text-5xl mb-2">✨</div>
+      <h2 id="result-title" class="clay-font text-2xl sm:text-3xl font-bold text-amber-100 mb-2">¡Nivel Completado!</h2>
+      <p id="result-desc" class="text-sm text-purple-100/85 mb-6"></p>
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="btn-result-primary" class="clay-btn flex-1 bg-gradient-to-r from-teal-500 to-emerald-500 text-slate-950 font-bold py-3 px-4 text-sm">
+          Siguiente Nivel
+        </button>
+        <button id="btn-result-menu" class="clay-btn bg-slate-700/90 text-white font-semibold py-3 px-4 text-sm">
+          Menú
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+    import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+
+    // =========================================================================
+    // 1. AUDIO PROCEDURAL DE SUSPENSO (Web Audio API sin archivos externos)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.ambientGain = null;
+        this.ambientStarted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (!this.ambientStarted && this.enabled) {
+          this.startAmbient();
+        }
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        if (this.ambientGain && this.ctx) {
+          this.ambientGain.gain.setTargetAtTime(this.enabled ? 0.055 : 0, this.ctx.currentTime, 0.2);
+        }
+        if (this.enabled && !this.ambientStarted) {
+          this.init();
+        }
+        return this.enabled;
+      }
+
+      startAmbient() {
+        if (!this.ctx || this.ambientStarted) return;
+        this.ambientStarted = true;
+        const now = this.ctx.currentTime;
+
+        // Drone grave de suspenso
+        this.ambientGain = this.ctx.createGain();
+        this.ambientGain.gain.setValueAtTime(0.055, now);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(190, now);
+
+        const osc1 = this.ctx.createOscillator();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(55, now);
+
+        const osc2 = this.ctx.createOscillator();
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(82.4, now);
+
+        const lfo = this.ctx.createOscillator();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(0.18, now);
+        const lfoGain = this.ctx.createGain();
+        lfoGain.gain.setValueAtTime(65, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(filter.frequency);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(this.ambientGain);
+        this.ambientGain.connect(this.ctx.destination);
+
+        osc1.start();
+        osc2.start();
+        lfo.start();
+      }
+
+      playTone(freq, duration = 0.16, type = 'sine', vol = 0.14, delay = 0) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + duration + 0.02);
+      }
+
+      click() { this.playTone(320, 0.09, 'triangle', 0.12); }
+      wrong() {
+        this.playTone(150, 0.18, 'sawtooth', 0.1);
+        this.playTone(115, 0.25, 'sawtooth', 0.09, 0.11);
+      }
+      hint() {
+        this.playTone(523.25, 0.22, 'sine', 0.09);
+        this.playTone(659.25, 0.3, 'sine', 0.08, 0.12);
+      }
+      solved() {
+        this.playTone(392.0, 0.22, 'triangle', 0.14, 0.0);
+        this.playTone(493.88, 0.24, 'triangle', 0.14, 0.11);
+        this.playTone(587.33, 0.32, 'triangle', 0.15, 0.22);
+      }
+      levelWin() {
+        [392, 523.25, 659.25, 783.99].forEach((f, i) => {
+          this.playTone(f, 0.38, 'triangle', 0.16, i * 0.13);
+        });
+      }
+      tick() { this.playTone(880, 0.05, 'sine', 0.05); }
+      gameOver() {
+        this.playTone(220, 0.35, 'sawtooth', 0.12, 0.0);
+        this.playTone(164.8, 0.45, 'sawtooth', 0.12, 0.2);
+        this.playTone(110, 0.65, 'triangle', 0.14, 0.4);
+      }
+    }
+
+    const sfx = new SoundEngine();
+
+    // =========================================================================
+    // 2. CONFIGURACIÓN DE LOS 3 NIVELES Y 9 ACERTIJOS
+    // =========================================================================
+    const LEVEL_CONFIG = {
+      1: {
+        name: 'Nivel 1: Fácil',
+        time: 180,
+        wallColor: 0x3b3552,
+        floorColor: 0x2a2538,
+        accent: 0x6fd3c4,
+        riddles: [
+          {
+            title: 'Acertijo 1.1: Secuencia de Arcilla',
+            clue: 'Observa los 3 puntos pintados en la pared del fondo: pulsa los botones en ese orden (Coral → Teal → Ámbar).',
+            shortHint: 'Izquierda a derecha en la pared: Coral, Teal, Ámbar.'
+          },
+          {
+            title: 'Acertijo 1.2: Dial del Eco',
+            clue: 'Gira el disco de arcilla del pedestal hasta que su flecha apunte hacia el símbolo luminoso de la pared (ARRIBA).',
+            shortHint: 'Haz clic o pellizca el dial hasta que mire al Norte/Arriba.'
+          },
+          {
+            title: 'Acertijo 1.3: Orbe del Altar',
+            clue: 'La placa del suelo brilla en tono Ámbar. Activa el orbe de arcilla que coincide con ese color.',
+            shortHint: 'Selecciona el orbe Ámbar sobre el pedestal.'
+          }
+        ]
+      },
+      2: {
+        name: 'Nivel 2: Medio',
+        time: 150,
+        wallColor: 0x2d3f4d,
+        floorColor: 0x212c38,
+        accent: 0xf4a261,
+        riddles: [
+          {
+            title: 'Acertijo 2.1: Código de los Pilares',
+            clue: 'Las marcas en la pared indican el orden de los 4 sellos: 2 → 4 → 1 → 3.',
+            shortHint: 'Pulsa los bloques numerados en orden: 2, 4, 1, 3.'
+          },
+          {
+            title: 'Acertijo 2.2: Reliquias de Peso',
+            clue: 'Solo el Sol (Ámbar) y la Luna (Índigo) equilibran la cámara. Activa ambas reliquias y evita la Sombra (Coral).',
+            shortHint: 'Activa Ámbar e Índigo únicamente.'
+          },
+          {
+            title: 'Acertijo 2.3: Tótems de la Brújula',
+            clue: 'Alinea los 3 tótems para que sus caras luminosas miren todas hacia ti (al frente).',
+            shortHint: 'Gira cada tótem hasta que su visor brillante quede mirando al frente.'
+          }
+        ]
+      },
+      3: {
+        name: 'Nivel 3: Difícil',
+        time: 120,
+        wallColor: 0x422a3a,
+        floorColor: 0x291a24,
+        accent: 0xe76f51,
+        riddles: [
+          {
+            title: 'Acertijo 3.1: Mezcla de Pigmentos',
+            clue: 'Para abrir el sello Violeta, combina los dos pigmentos primarios correctos en la mesa (Rojo Coral + Azul Índigo).',
+            shortHint: 'Activa Coral e Índigo para formar Violeta.'
+          },
+          {
+            title: 'Acertijo 3.2: Tres Interruptores del Tiempo',
+            clue: 'Cuando la sombra cae: primero enciende el Izquierdo, luego el Derecho y al final el Centro.',
+            shortHint: 'Secuencia exacta: Izquierdo → Derecho → Centro.'
+          },
+          {
+            title: 'Acertijo 3.3: Bóveda de las Tres Llaves',
+            clue: 'Desbloquea las 3 llaves elementales (Tierra, Agua, Fuego) para abrir la cámara de escape.',
+            shortHint: 'Activa las 3 llaves brillantes de la bóveda final.'
+          }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 3. ESTADO DEL JUEGO
+    // =========================================================================
+    const state = {
+      level: 1,
+      riddleIndex: 0,
+      timeLeft: 180,
+      isPlaying: false,
+      lastTickSec: -1,
+      interactables: [],
+      hoveredObj: null,
+      riddleData: {},
+      selectedLevelInMenu: 1
+    };
+
+    // =========================================================================
+    // 4. ESCENA THREE.JS, CÁMARA, RENDERER Y WEBXR
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x161320);
+    scene.fog = new THREE.FogExp2(0x1a1526, 0.14);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.55, 1.45);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    // Helper de material Claymorphism (mate, suave, ligeramente aterciopelado)
+    function makeClayMat(color, opts = {}) {
+      return new THREE.MeshStandardMaterial({
+        color,
+        roughness: opts.roughness ?? 0.82,
+        metalness: opts.metalness ?? 0.04,
+        emissive: opts.emissive ?? 0x000000,
+        emissiveIntensity: opts.emissiveIntensity ?? 0.0,
+        flatShading: false
+      });
+    }
+
+    // Luces de suspenso
+    const hemiLight = new THREE.HemisphereLight(0xd9d2f2, 0x241d31, 0.55);
+    scene.add(hemiLight);
+
+    const spotPedestal = new THREE.SpotLight(0xffe7c2, 18, 12, Math.PI / 3.4, 0.65, 1.4);
+    spotPedestal.position.set(0, 3.1, 0.4);
+    spotPedestal.castShadow = true;
+    spotPedestal.shadow.mapSize.set(1024, 1024);
+    scene.add(spotPedestal);
+
+    const flickerLight = new THREE.PointLight(0x88d4cc, 4.5, 9, 1.6);
+    flickerLight.position.set(-1.7, 2.3, -1.2);
+    scene.add(flickerLight);
+
+    const rimLight = new THREE.PointLight(0xf0937a, 3.5, 9, 1.6);
+    rimLight.position.set(1.7, 2.0, -1.0);
+    scene.add(rimLight);
+
+    // Grupos de la escena
+    const roomGroup = new THREE.Group();
+    const clueGroup = new THREE.Group();
+    const riddleGroup = new THREE.Group();
+    scene.add(roomGroup, clueGroup, riddleGroup);
+
+    // Tablero diegético 3D (visible claramente dentro de Meta Quest 3)
+    const boardCanvas = document.createElement('canvas');
+    boardCanvas.width = 1024;
+    boardCanvas.height = 384;
+    const boardCtx = boardCanvas.getContext('2d');
+    const boardTex = new THREE.CanvasTexture(boardCanvas);
+    boardTex.colorSpace = THREE.SRGBColorSpace;
+
+    const boardMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.35, 0.88),
+      new THREE.MeshBasicMaterial({ map: boardTex, transparent: true })
+    );
+    boardMesh.position.set(0, 2.18, -1.92);
+    scene.add(boardMesh);
+
+    function updateDiegeticBoard() {
+      const cfg = LEVEL_CONFIG[state.level];
+      const riddle = cfg.riddles[state.riddleIndex];
+      const ctx = boardCtx;
+      ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+
+      // Fondo redondeado estilo clay
+      ctx.fillStyle = 'rgba(26, 21, 40, 0.88)';
+      ctx.strokeStyle = 'rgba(255, 232, 198, 0.35)';
+      ctx.lineWidth = 6;
+      const r = 34;
+      const w = 1004, h = 364, x = 10, y = 10;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Encabezado
+      ctx.fillStyle = '#fcd34d';
+      ctx.font = 'bold 34px Fredoka, Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${cfg.name}  •  Acertijo ${state.riddleIndex + 1}/3`, 48, 76);
+
+      // Temporizador
+      const mins = Math.floor(Math.max(0, state.timeLeft) / 60).toString().padStart(2, '0');
+      const secs = Math.floor(Math.max(0, state.timeLeft) % 60).toString().padStart(2, '0');
+      ctx.fillStyle = state.timeLeft <= 30 ? '#ff6b6b' : '#6fd3c4';
+      ctx.font = 'bold 42px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${mins}:${secs}`, 968, 78);
+
+      // Título del acertijo
+      ctx.fillStyle = '#f8f3ea';
+      ctx.font = 'bold 36px Fredoka, Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(riddle.title, 512, 152);
+
+      // Pista con salto de línea
+      ctx.fillStyle = '#e6dff0';
+      ctx.font = '28px Inter, sans-serif';
+      wrapCanvasText(ctx, riddle.clue, 512, 224, 900, 42);
+
+      boardTex.needsUpdate = true;
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = text.split(' ');
+      let line = '';
+      for (let i = 0; i < words.length; i++) {
+        const testLine = line + words[i] + ' ';
+        if (ctx.measureText(testLine).width > maxWidth && i > 0) {
+          ctx.fillText(line, x, y);
+          line = words[i] + ' ';
+          y += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line, x, y);
+    }
+
+    // Construcción del cuarto low-poly claymorphism (4m x 4m compacto)
+    let roomWallMat, roomFloorMat;
+    function buildRoom() {
+      roomGroup.clear();
+      const cfg = LEVEL_CONFIG[state.level];
+      roomWallMat = makeClayMat(cfg.wallColor, { roughness: 0.9 });
+      roomFloorMat = makeClayMat(cfg.floorColor, { roughness: 0.88 });
+
+      // Suelo
+      const floor = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.2, 4.6, 3, 0.05), roomFloorMat);
+      floor.position.y = -0.1;
+      floor.receiveShadow = true;
+      roomGroup.add(floor);
+
+      // Alfombra circular suave de arcilla
+      const rug = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.5, 1.55, 0.03, 32),
+        makeClayMat(cfg.accent, { roughness: 0.95 })
+      );
+      rug.position.y = 0.01;
+      rug.receiveShadow = true;
+      roomGroup.add(rug);
+
+      // Paredes
+      const wallGeo = new RoundedBoxGeometry(4.6, 3.2, 0.22, 3, 0.06);
+      const backWall = new THREE.Mesh(wallGeo, roomWallMat);
+      backWall.position.set(0, 1.6, -2.1);
+      backWall.receiveShadow = true;
+      roomGroup.add(backWall);
+
+      const frontWall = new THREE.Mesh(wallGeo, roomWallMat);
+      frontWall.position.set(0, 1.6, 2.2);
+      roomGroup.add(frontWall);
+
+      const leftWall = new THREE.Mesh(wallGeo, roomWallMat);
+      leftWall.rotation.y = Math.PI / 2;
+      leftWall.position.set(-2.2, 1.6, 0);
+      leftWall.receiveShadow = true;
+      roomGroup.add(leftWall);
+
+      const rightWall = new THREE.Mesh(wallGeo, roomWallMat);
+      rightWall.rotation.y = Math.PI / 2;
+      rightWall.position.set(2.2, 1.6, 0);
+      rightWall.receiveShadow = true;
+      roomGroup.add(rightWall);
+
+      // Techo
+      const ceiling = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.22, 4.6, 2, 0.04), roomWallMat);
+      ceiling.position.y = 3.2;
+      roomGroup.add(ceiling);
+
+      // Pilares redondeados en las esquinas
+      const pillarGeo = new RoundedBoxGeometry(0.42, 3.2, 0.42, 4, 0.14);
+      const pillarMat = makeClayMat(0x282236, { roughness: 0.85 });
+      [[-1.95, -1.85], [1.95, -1.85], [-1.95, 1.95], [1.95, 1.95]].forEach(([px, pz]) => {
+        const p = new THREE.Mesh(pillarGeo, pillarMat);
+        p.position.set(px, 1.6, pz);
+        p.castShadow = true;
+        p.receiveShadow = true;
+        roomGroup.add(p);
+      });
+
+      // Pedestal central donde aparecen los acertijos
+      const pedestal = new THREE.Mesh(
+        new RoundedBoxGeometry(1.55, 0.88, 0.72, 4, 0.11),
+        makeClayMat(0x4b4263, { roughness: 0.78 })
+      );
+      pedestal.position.set(0, 0.44, -0.82);
+      pedestal.castShadow = true;
+      pedestal.receiveShadow = true;
+      roomGroup.add(pedestal);
+
+      // Marco de puerta de escape al fondo
+      const doorFrame = new THREE.Mesh(
+        new RoundedBoxGeometry(1.15, 2.0, 0.14, 3, 0.08),
+        makeClayMat(0x2e283e, { roughness: 0.86 })
+      );
+      doorFrame.position.set(-1.35, 1.0, -1.96);
+      roomGroup.add(doorFrame);
+
+      const doorGlow = new THREE.Mesh(
+        new RoundedBoxGeometry(0.88, 1.75, 0.08, 3, 0.06),
+        makeClayMat(0x1b1726, { emissive: cfg.accent, emissiveIntensity: 0.18 })
+      );
+      doorGlow.position.set(-1.35, 0.96, -1.91);
+      roomGroup.add(doorGlow);
+
+      spotPedestal.target.position.set(0, 0.9, -0.85);
+      scene.add(spotPedestal.target);
+    }
+
+    // Partículas sutiles de polvo flotando en la cámara
+    const dustCount = 90;
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPositions[i * 3] = (Math.random() - 0.5) * 4.0;
+      dustPositions[i * 3 + 1] = Math.random() * 2.9 + 0.2;
+      dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 3.8;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ color: 0xffe4b8, size: 0.025, transparent: true, opacity: 0.55 })
+    );
+    scene.add(dustPoints);
+
+    // =========================================================================
+    // 5. CONSTRUCCIÓN DE LOS 9 ACERTIJOS INTERACTIVOS
+    // =========================================================================
+    function clearRiddle() {
+      riddleGroup.clear();
+      clueGroup.clear();
+      state.interactables = [];
+      state.hoveredObj = null;
+      state.riddleData = {};
+    }
+
+    function registerInteractable(mesh, onActivate) {
+      mesh.userData.onActivate = onActivate;
+      mesh.userData.baseScale = mesh.scale.clone();
+      state.interactables.push(mesh);
+    }
+
+    function buildCurrentRiddle() {
+      clearRiddle();
+      updateDiegeticBoard();
+      updateHUD();
+
+      const L = state.level;
+      const R = state.riddleIndex;
+
+      // ---------- NIVEL 1 (Fácil) ----------
+      if (L === 1 && R === 0) {
+        // 1.1: Secuencia de 3 botones de arcilla (Coral -> Teal -> Ámbar)
+        const order = ['coral', 'teal', 'amber'];
+        const colors = { coral: 0xf27d6b, teal: 0x5fd0bd, amber: 0xf7b955 };
+        state.riddleData.input = [];
+
+        // Pista sutil: 3 puntos pintados en la pared del fondo
+        order.forEach((key, idx) => {
+          const dot = new THREE.Mesh(
+            new THREE.SphereGeometry(0.085, 16, 16),
+            makeClayMat(colors[key], { emissive: colors[key], emissiveIntensity: 0.65 })
+          );
+          dot.position.set(0.75 + idx * 0.28, 1.38, -1.94);
+          clueGroup.add(dot);
+        });
+
+        // 3 botones desordenados en el pedestal
+        const layout = [
+          { key: 'teal', x: -0.42 },
+          { key: 'amber', x: 0.0 },
+          { key: 'coral', x: 0.42 }
+        ];
+        layout.forEach(({ key, x }) => {
+          const btn = new THREE.Mesh(
+            new RoundedBoxGeometry(0.28, 0.14, 0.28, 4, 0.06),
+            makeClayMat(colors[key], { emissive: colors[key], emissiveIntensity: 0.15 })
+          );
+          btn.position.set(x, 0.96, -0.8);
+          btn.castShadow = true;
+          riddleGroup.add(btn);
+
+          registerInteractable(btn, () => {
+            sfx.click();
+            const expected = order[state.riddleData.input.length];
+            if (key === expected) {
+              btn.material.emissiveIntensity = 0.85;
+              state.riddleData.input.push(key);
+              if (state.riddleData.input.length === order.length) {
+                onRiddleSolved();
+              }
+            } else {
+              sfx.wrong();
+              showToast('Orden incorrecto. Mira los 3 puntos de la pared.', '#ff7b7b');
+              state.riddleData.input = [];
+              state.interactables.forEach(m => m.material.emissiveIntensity = 0.15);
+            }
+          });
+        });
+      } else if (L === 1 && R === 1) {
+        // 1.2: Dial rotatorio hasta apuntar ARRIBA (0 rad)
+        state.riddleData.step = 2; // empieza mirando abajo
+        const clueArrow = new THREE.Mesh(
+          new THREE.ConeGeometry(0.12, 0.28, 6),
+          makeClayMat(0x6fd3c4, { emissive: 0x6fd3c4, emissiveIntensity: 0.7 })
+        );
+        clueArrow.position.set(0.95, 1.38, -1.94);
+        clueGroup.add(clueArrow);
+
+        const dialBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.35, 0.12, 24),
+          makeClayMat(0x5a5073)
+        );
+        dialBase.position.set(0, 0.95, -0.82);
+        riddleGroup.add(dialBase);
+
+        const dialGroup = new THREE.Group();
+        dialGroup.position.set(0, 1.03, -0.82);
+        const pointer = new THREE.Mesh(
+          new THREE.ConeGeometry(0.11, 0.38, 6),
+          makeClayMat(0xf7b955, { emissive: 0xf7b955, emissiveIntensity: 0.35 })
+        );
+        pointer.rotation.x = -Math.PI / 2;
+        pointer.position.set(0, 0.06, -0.05);
+        dialGroup.add(pointer);
+        dialGroup.rotation.y = state.riddleData.step * (Math.PI / 2);
+        riddleGroup.add(dialGroup);
+
+        const hitMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitMesh.position.set(0, 1.04, -0.82);
+        riddleGroup.add(hitMesh);
+
+        registerInteractable(hitMesh, () => {
+          sfx.click();
+          state.riddleData.step = (state.riddleData.step + 1) % 4;
+          dialGroup.rotation.y = state.riddleData.step * (Math.PI / 2);
+          if (state.riddleData.step === 0) {
+            onRiddleSolved();
+          }
+        });
+      } else if (L === 1 && R === 2) {
+        // 1.3: Elegir el orbe Ámbar
+        const floorClue = new THREE.Mesh(
+          new THREE.RingGeometry(0.28, 0.38, 24),
+          new THREE.MeshBasicMaterial({ color: 0xf7b955, side: THREE.DoubleSide })
+        );
+        floorClue.rotation.x = -Math.PI / 2;
+        floorClue.position.set(0, 0.03, -0.35);
+        clueGroup.add(floorClue);
+
+        const orbs = [
+          { color: 0xe76f51, correct: false, x: -0.44 },
+          { color: 0xf7b955, correct: true, x: 0.0 },
+          { color: 0x6c63ff, correct: false, x: 0.44 }
+        ];
+        orbs.forEach(({ color, correct, x }) => {
+          const orb = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(0.15, 2),
+            makeClayMat(color, { emissive: color, emissiveIntensity: 0.25, roughness: 0.65 })
+          );
+          orb.position.set(x, 1.06, -0.8);
+          orb.castShadow = true;
+          riddleGroup.add(orb);
+
+          registerInteractable(orb, () => {
+            if (correct) {
+              orb.material.emissiveIntensity = 0.9;
+              onRiddleSolved();
+            } else {
+              sfx.wrong();
+              showToast('Ese orbe no coincide con la pista del suelo.', '#ff7b7b');
+            }
+          });
+        });
+      }
+
+      // ---------- NIVEL 2 (Medio) ----------
+      else if (L === 2 && R === 0) {
+        // 2.1: 4 bloques en orden 2 -> 4 -> 1 -> 3
+        const target = [2, 4, 1, 3];
+        state.riddleData.input = [];
+
+        target.forEach((num, i) => {
+          const m = new THREE.Mesh(
+            new RoundedBoxGeometry(0.18, 0.08 + i * 0.03, 0.08, 2, 0.02),
+            makeClayMat(0xf4a261, { emissive: 0xf4a261, emissiveIntensity: 0.4 })
+          );
+          m.position.set(0.6 + i * 0.24, 1.38, -1.94);
+          clueGroup.add(m);
+        });
+
+        [1, 2, 3, 4].forEach((num, idx) => {
+          const tex = makeNumberTexture(num.toString(), '#2b243b', '#f8efe2');
+          const mat = makeClayMat(0xffffff, { map: tex });
+          mat.map = tex;
+          const block = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.24, 0.24, 3, 0.05), mat);
+          block.position.set(-0.48 + idx * 0.32, 1.01, -0.8);
+          block.castShadow = true;
+          riddleGroup.add(block);
+
+          registerInteractable(block, () => {
+            sfx.click();
+            if (num === target[state.riddleData.input.length]) {
+              state.riddleData.input.push(num);
+              block.material.emissive.setHex(0x6fd3c4);
+              block.material.emissiveIntensity = 0.55;
+              if (state.riddleData.input.length === target.length) onRiddleSolved();
+            } else {
+              sfx.wrong();
+              showToast('Secuencia incorrecta: recuerda 2 → 4 → 1 → 3.', '#ff7b7b');
+              state.riddleData.input = [];
+              state.interactables.forEach(m => m.material.emissiveIntensity = 0);
+            }
+          });
+        });
+      } else if (L === 2 && R === 1) {
+        // 2.2: Activar Ámbar e Índigo únicamente
+        state.riddleData.active = { amber: false, indigo: false, coral: false };
+        const items = [
+          { key: 'amber', color: 0xf4a261, x: -0.44 },
+          { key: 'coral', color: 0xe76f51, x: 0.0 },
+          { key: 'indigo', color: 0x7b6cf6, x: 0.44 }
+        ];
+        items.forEach(({ key, color, x }) => {
+          const relic = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.16, 1),
+            makeClayMat(color, { emissive: color, emissiveIntensity: 0.12 })
+          );
+          relic.position.set(x, 1.06, -0.8);
+          riddleGroup.add(relic);
+
+          registerInteractable(relic, () => {
+            sfx.click();
+            state.riddleData.active[key] = !state.riddleData.active[key];
+            relic.material.emissiveIntensity = state.riddleData.active[key] ? 0.85 : 0.12;
+            const a = state.riddleData.active;
+            if (a.amber && a.indigo && !a.coral) {
+              onRiddleSolved();
+            }
+          });
+        });
+      } else if (L === 2 && R === 2) {
+        // 2.3: 3 tótems mirando al frente (rotation.y === 0)
+        state.riddleData.totems = [1, 2, 3];
+        [-0.45, 0, 0.45].forEach((x, idx) => {
+          const grp = new THREE.Group();
+          grp.position.set(x, 1.08, -0.82);
+
+          const body = new THREE.Mesh(
+            new RoundedBoxGeometry(0.2, 0.42, 0.2, 3, 0.05),
+            makeClayMat(0x526b7d)
+          );
+          const eye = new THREE.Mesh(
+            new THREE.SphereGeometry(0.055, 12, 12),
+            makeClayMat(0xf4a261, { emissive: 0xf4a261, emissiveIntensity: 0.85 })
+          );
+          eye.position.set(0, 0.07, 0.11);
+          grp.add(body, eye);
+          grp.rotation.y = state.riddleData.totems[idx] * (Math.PI / 2);
+          riddleGroup.add(grp);
+
+          const hit = new THREE.Mesh(
+            new THREE.BoxGeometry(0.26, 0.46, 0.26),
+            new THREE.MeshBasicMaterial({ visible: false })
+          );
+          hit.position.copy(grp.position);
+          riddleGroup.add(hit);
+
+          registerInteractable(hit, () => {
+            sfx.click();
+            state.riddleData.totems[idx] = (state.riddleData.totems[idx] + 1) % 4;
+            grp.rotation.y = state.riddleData.totems[idx] * (Math.PI / 2);
+            if (state.riddleData.totems.every(v => v === 0)) {
+              onRiddleSolved();
+            }
+          });
+        });
+      }
+
+      // ---------- NIVEL 3 (Difícil) ----------
+      else if (L === 3 && R === 0) {
+        // 3.1: Mezcla Violeta = Coral + Índigo
+        state.riddleData.mix = { coral: false, teal: false, indigo: false };
+        [
+          { key: 'coral', color: 0xe76f51, x: -0.45 },
+          { key: 'teal', color: 0x4cc9a0, x: 0.0 },
+          { key: 'indigo', color: 0x5c6bf6, x: 0.45 }
+        ].forEach(({ key, color, x }) => {
+          const flask = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.11, 0.14, 0.28, 12),
+            makeClayMat(color, { emissive: color, emissiveIntensity: 0.15 })
+          );
+          flask.position.set(x, 1.03, -0.8);
+          riddleGroup.add(flask);
+
+          registerInteractable(flask, () => {
+            sfx.click();
+            state.riddleData.mix[key] = !state.riddleData.mix[key];
+            flask.material.emissiveIntensity = state.riddleData.mix[key] ? 0.9 : 0.15;
+            const m = state.riddleData.mix;
+            if (m.coral && m.indigo && !m.teal) onRiddleSolved();
+          });
+        });
+      } else if (L === 3 && R === 1) {
+        // 3.2: Izquierdo (0) -> Derecho (2) -> Centro (1)
+        const seq = [0, 2, 1];
+        state.riddleData.input = [];
+        [-0.45, 0, 0.45].forEach((x, idx) => {
+          const sw = new THREE.Mesh(
+            new RoundedBoxGeometry(0.22, 0.28, 0.16, 3, 0.04),
+            makeClayMat(0x8a5b73, { emissive: 0xe76f51, emissiveIntensity: 0.08 })
+          );
+          sw.position.set(x, 1.03, -0.8);
+          riddleGroup.add(sw);
+
+          registerInteractable(sw, () => {
+            sfx.click();
+            if (idx === seq[state.riddleData.input.length]) {
+              state.riddleData.input.push(idx);
+              sw.material.emissiveIntensity = 0.85;
+              if (state.riddleData.input.length === seq.length) onRiddleSolved();
+            } else {
+              sfx.wrong();
+              showToast('Orden erróneo: Izquierdo → Derecho → Centro.', '#ff7b7b');
+              state.riddleData.input = [];
+              state.interactables.forEach(m => m.material.emissiveIntensity = 0.08);
+            }
+          });
+        });
+      } else if (L === 3 && R === 2) {
+        // 3.3: Bóveda final de 3 llaves
+        state.riddleData.keys = [false, false, false];
+        const keyColors = [0x6fd3c4, 0xf4a261, 0xe76f51];
+        [-0.45, 0, 0.45].forEach((x, idx) => {
+          const keyMesh = new THREE.Mesh(
+            new THREE.TorusGeometry(0.11, 0.04, 10, 18),
+            makeClayMat(keyColors[idx], { emissive: keyColors[idx], emissiveIntensity: 0.15 })
+          );
+          keyMesh.position.set(x, 1.08, -0.8);
+          riddleGroup.add(keyMesh);
+
+          registerInteractable(keyMesh, () => {
+            sfx.click();
+            if (!state.riddleData.keys[idx]) {
+              state.riddleData.keys[idx] = true;
+              keyMesh.material.emissiveIntensity = 0.95;
+              keyMesh.rotation.z = Math.PI / 2;
+              if (state.riddleData.keys.every(Boolean)) onRiddleSolved();
+            }
+          });
+        });
+      }
+    }
+
+    function makeNumberTexture(text, bg, fg) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 140px Fredoka, Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 134);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // 6. MANOS WEBXR CON GUANTES CLAYMORPHISM (Meta Quest 3 Hand Tracking)
+    // =========================================================================
+    const handModelFactory = new XRHandModelFactory();
+    const hands = [];
+    const gloveFingerTips = [];
+
+    const gloveMat = makeClayMat(0x2f8f83, { roughness: 0.65, metalness: 0.08 });
+    const cuffMat = makeClayMat(0x241f31, { roughness: 0.85 });
+    const tipMat = makeClayMat(0xfcd34d, { emissive: 0xfcd34d, emissiveIntensity: 0.7 });
+
+    for (let i = 0; i < 2; i++) {
+      const hand = renderer.xr.getHand(i);
+      scene.add(hand);
+
+      // Modelo base de esqueleto/articulaciones
+      const model = handModelFactory.createHandModel(hand, 'spheres');
+      hand.add(model);
+
+      // Guante low-poly claymorphism en muñeca y punta de índice (pellizco)
+      const cuff = new THREE.Mesh(new RoundedBoxGeometry(0.085, 0.055, 0.095, 3, 0.02), cuffMat);
+      cuff.position.set(0, 0, 0.04);
+      const palm = new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.032, 0.08, 3, 0.015), gloveMat);
+      const pinchTip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 12), tipMat);
+      pinchTip.position.set(0, 0, -0.05);
+
+      const gloveVisual = new THREE.Group();
+      gloveVisual.add(cuff, palm, pinchTip);
+      hand.add(gloveVisual);
+      hands.push(hand);
+      gloveFingerTips.push(pinchTip);
+
+      hand.addEventListener('pinchstart', () => {
+        checkHandInteraction(hand);
+      });
+    }
+
+    const tempVec = new THREE.Vector3();
+    function checkHandInteraction(hand) {
+      if (!state.isPlaying) return;
+      const tip = hand.joints && hand.joints['index-finger-tip'];
+      if (tip) {
+        tip.getWorldPosition(tempVec);
+      } else {
+        hand.getWorldPosition(tempVec);
+      }
+      let closest = null;
+      let minDist = 0.28; // radio cómodo para tocar o pellizcar en VR
+      for (const obj of state.interactables) {
+        const d = tempVec.distanceTo(obj.getWorldPosition(new THREE.Vector3()));
+        if (d < minDist) {
+          minDist = d;
+          closest = obj;
+        }
+      }
+      if (closest && closest.userData.onActivate) {
+        closest.userData.onActivate();
+      }
+    }
+
+    // =========================================================================
+    // 7. INTERACCIÓN EN ESCRITORIO / MÓVIL (Mouse Drag + Raycast Clic)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let isDragging = false;
+    let dragMoved = false;
+    let prevX = 0, prevY = 0;
+    let yaw = 0, pitch = -0.1;
+
+    function updateCameraLook() {
+      if (renderer.xr.isPresenting) return;
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+    }
+    updateCameraLook();
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (!state.isPlaying) return;
+      sfx.init();
+      isDragging = true;
+      dragMoved = false;
+      prevX = e.clientX;
+      prevY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (isDragging && !renderer.xr.isPresenting) {
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+        yaw -= dx * 0.0045;
+        pitch = Math.max(-0.9, Math.min(0.8, pitch - dy * 0.004));
+        updateCameraLook();
+        prevX = e.clientX;
+        prevY = e.clientY;
+      }
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!state.isPlaying) { isDragging = false; return; }
+      if (!dragMoved && !renderer.xr.isPresenting) {
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(state.interactables, false);
+        if (hits.length > 0 && hits[0].object.userData.onActivate) {
+          hits[0].object.userData.onActivate();
+        }
+      }
+      isDragging = false;
+    });
+
+    // =========================================================================
+    // 8. LÓGICA DE PROGRESIÓN, HUD Y MENÚ
+    // =========================================================================
+    const hud = document.getElementById('hud');
+    const menuOverlay = document.getElementById('menu-overlay');
+    const resultOverlay = document.getElementById('result-overlay');
+    const hintBanner = document.getElementById('hint-banner');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg, color = '#6fd3c4') {
+      toastEl.textContent = msg;
+      toastEl.style.color = color;
+      toastEl.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 2400);
+    }
+
+    function updateHUD() {
+      const cfg = LEVEL_CONFIG[state.level];
+      document.getElementById('hud-level').textContent = cfg.name;
+      document.getElementById('hud-riddle').textContent = `Acertijo ${state.riddleIndex + 1}/3`;
+      const mins = Math.floor(Math.max(0, state.timeLeft) / 60).toString().padStart(2, '0');
+      const secs = Math.floor(Math.max(0, state.timeLeft) % 60).toString().padStart(2, '0');
+      document.getElementById('hud-timer').textContent = `${mins}:${secs}`;
+      const timerBox = document.getElementById('hud-timer-box');
+      if (state.timeLeft <= 30 && state.isPlaying) {
+        timerBox.classList.add('timer-danger');
+      } else {
+        timerBox.classList.remove('timer-danger');
+      }
+    }
+
+    function startLevel(lvl) {
+      sfx.init();
+      state.level = lvl;
+      state.riddleIndex = 0;
+      state.timeLeft = LEVEL_CONFIG[lvl].time;
+      state.isPlaying = true;
+      state.lastTickSec = -1;
+
+      menuOverlay.classList.add('hidden');
+      resultOverlay.classList.add('hidden');
+      hud.classList.remove('hidden');
+      hintBanner.classList.add('hidden');
+
+      buildRoom();
+      buildCurrentRiddle();
+      showToast(`${LEVEL_CONFIG[lvl].name} iniciado`, '#fcd34d');
+    }
+
+    function onRiddleSolved() {
+      sfx.solved();
+      hintBanner.classList.add('hidden');
+      if (state.riddleIndex < 2) {
+        state.riddleIndex++;
+        showToast('¡Acertijo resuelto! Siguiente prueba...', '#6fd3c4');
+        setTimeout(() => buildCurrentRiddle(), 550);
+      } else {
+        state.isPlaying = false;
+        sfx.levelWin();
+        const hasNext = state.level < 3;
+        document.getElementById('result-emoji').textContent = hasNext ? '🎉' : '🏆';
+        document.getElementById('result-title').textContent = hasNext
+          ? `¡${LEVEL_CONFIG[state.level].name} Superado!`
+          : '¡Escapaste de la Cámara de Arcilla!';
+        document.getElementById('result-desc').textContent = hasNext
+          ? 'La puerta del cuarto se ha abierto. ¿Listo para el siguiente nivel?'
+          : 'Completaste los 9 acertijos en los 3 niveles de suspenso.';
+        const primaryBtn = document.getElementById('btn-result-primary');
+        primaryBtn.textContent = hasNext ? `Ir al Nivel ${state.level + 1}` : 'Jugar de Nuevo';
+        primaryBtn.onclick = () => startLevel(hasNext ? state.level + 1 : 1);
+        resultOverlay.classList.remove('hidden');
+      }
+    }
+
+    function onTimeOut() {
+      state.isPlaying = false;
+      sfx.gameOver();
+      document.getElementById('result-emoji').textContent = '⏳';
+      document.getElementById('result-title').textContent = '¡Tiempo Agotado!';
+      document.getElementById('result-desc').textContent = 'La cámara se ha sellado. Inténtalo de nuevo y observa las pistas sutiles.';
+      const primaryBtn = document.getElementById('btn-result-primary');
+      primaryBtn.textContent = 'Reintentar Nivel';
+      primaryBtn.onclick = () => startLevel(state.level);
+      resultOverlay.classList.remove('hidden');
+    }
+
+    // Botones del Menú y HUD
+    document.querySelectorAll('.level-select-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sfx.click();
+        state.selectedLevelInMenu = parseInt(btn.dataset.level, 10);
+        document.querySelectorAll('.level-select-btn').forEach(b => {
+          b.classList.remove('bg-teal-600/90', 'ring-2', 'ring-amber-200');
+          b.classList.add('bg-slate-700/85');
+        });
+        btn.classList.remove('bg-slate-700/85');
+        btn.classList.add('bg-teal-600/90', 'ring-2', 'ring-amber-200');
+      });
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      startLevel(state.selectedLevelInMenu);
+    });
+
+    document.getElementById('btn-menu-hud').addEventListener('click', () => {
+      sfx.click();
+      state.isPlaying = false;
+      hud.classList.add('hidden');
+      hintBanner.classList.add('hidden');
+      menuOverlay.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-result-menu').addEventListener('click', () => {
+      sfx.click();
+      resultOverlay.classList.add('hidden');
+      hud.classList.add('hidden');
+      menuOverlay.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-hint').addEventListener('click', () => {
+      sfx.hint();
+      const riddle = LEVEL_CONFIG[state.level].riddles[state.riddleIndex];
+      document.getElementById('hint-text').textContent = riddle.shortHint;
+      hintBanner.classList.toggle('hidden');
+    });
+
+    function syncSoundButtons() {
+      document.getElementById('btn-sound-menu').textContent = `Sonido: ${sfx.enabled ? 'ON' : 'OFF'}`;
+      document.getElementById('btn-sound-hud').textContent = sfx.enabled ? '🔊' : '🔇';
+    }
+    document.getElementById('btn-sound-menu').addEventListener('click', () => { sfx.toggle(); syncSoundButtons(); });
+    document.getElementById('btn-sound-hud').addEventListener('click', () => { sfx.toggle(); syncSoundButtons(); });
+
+    // Botón WebXR Meta Quest 3
+    const btnVR = document.getElementById('btn-vr');
+    const vrStatus = document.getElementById('vr-status');
+    let currentSession = null;
+
+    if ('xr' in navigator) {
+      navigator.xr.isSessionSupported('immersive-vr').then(supported => {
+        vrStatus.textContent = supported
+          ? '✅ WebXR detectado. Listo para Meta Quest 3 con Hand Tracking.'
+          : 'ℹ Modo escritorio activo (usa un visor Meta Quest 3 para VR).';
+      }).catch(() => {});
+    } else {
+      vrStatus.textContent = 'ℹ Modo escritorio activo (WebXR disponible en navegador de Meta Quest 3).';
+    }
+
+    btnVR.addEventListener('click', async () => {
+      sfx.init();
+      if (!('xr' in navigator)) {
+        showToast('WebXR no disponible en este navegador.', '#fcd34d');
+        return;
+      }
+      if (currentSession) {
+        currentSession.end();
+        return;
+      }
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        currentSession = session;
+        session.addEventListener('end', () => {
+          currentSession = null;
+          document.getElementById('btn-vr-label').textContent = 'Entrar en VR (Quest 3)';
+        });
+        await renderer.xr.setSession(session);
+        document.getElementById('btn-vr-label').textContent = 'Salir de VR';
+        if (!state.isPlaying) startLevel(state.selectedLevelInMenu);
+      } catch (err) {
+        showToast('No se pudo iniciar la sesión VR en este dispositivo.', '#ff8e8e');
+      }
+    });
+
+    // =========================================================================
+    // 9. BUCLE PRINCIPAL DE ANIMACIÓN
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let boardUpdateAccum = 0;
+
+    function animate() {
+      const dt = Math.min(clock.getDelta(), 0.1);
+      const t = clock.elapsedTime;
+
+      // Parpadeo sutil de luz de suspenso
+      flickerLight.intensity = 4.2 + Math.sin(t * 7.3) * 0.35 + Math.cos(t * 13.1) * 0.15;
+
+      // Flotación suave de polvo
+      dustPoints.rotation.y = t * 0.03;
+
+      // Temporizador y actualización del tablero diegético
+      if (state.isPlaying) {
+        state.timeLeft -= dt;
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          updateHUD();
+          updateDiegeticBoard();
+          onTimeOut();
+        } else {
+          const sec = Math.floor(state.timeLeft);
+          if (sec !== state.lastTickSec) {
+            state.lastTickSec = sec;
+            if (sec <= 15 && sec > 0) sfx.tick();
+            updateHUD();
+          }
+          boardUpdateAccum += dt;
+          if (boardUpdateAccum >= 0.4) {
+            boardUpdateAccum = 0;
+            updateDiegeticBoard();
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // Responsivo
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Inicializar cuarto de fondo desde el inicio
+    window.onload = () => {
+      buildRoom();
+      buildCurrentRiddle();
+      renderer.setAnimationLoop(animate);
+    };
+  </script>
+</body>
+</html>
