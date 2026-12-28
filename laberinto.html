@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>LABERINTO XR — Meta Quest 3</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #07131e;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+        .font-display {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        .glass-panel {
+            background: rgba(8, 22, 36, 0.72);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(94, 234, 212, 0.22);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        .btn-glow {
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 0 24px rgba(45, 212, 191, 0.35);
+        }
+        .btn-glow:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 0 36px rgba(45, 212, 191, 0.55);
+        }
+        .btn-glow:active:not(:disabled) {
+            transform: translateY(0px) scale(0.98);
+        }
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 0.75; }
+            50% { opacity: 1; }
+        }
+        .animate-pulse-soft {
+            animation: pulse-soft 2s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- Contenedor principal del canvas 3D -->
+    <div id="scene-container" class="fixed inset-0 z-0"></div>
+
+    <!-- HUD de escritorio (visible solo fuera de VR cuando se juega) -->
+    <div id="desktop-hud" class="hidden fixed inset-0 z-10 pointer-events-none">
+        <!-- Barra superior -->
+        <div class="flex items-start justify-between p-4 sm:p-6">
+            <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+                <div class="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse"></div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-widest text-teal-300/80 font-semibold">Tiempo Restante</div>
+                    <div id="hud-timer" class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">05:00</div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <button id="hud-mute-btn" class="glass-panel rounded-xl px-3.5 py-2.5 text-sm font-semibold text-teal-200 hover:text-white hover:border-teal-400/50 transition flex items-center gap-2 cursor-pointer">
+                    <span id="hud-mute-icon">🔊</span>
+                    <span class="hidden sm:inline" id="hud-mute-text">Música: ON</span>
+                </button>
+                <button id="hud-menu-btn" class="glass-panel rounded-xl px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-500/20 hover:border-teal-400/50 transition cursor-pointer">
+                    Menú (ESC)
+                </button>
+            </div>
+        </div>
+
+        <!-- Retícula central sutil -->
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-teal-300/70 shadow-[0_0_8px_rgba(94,234,212,0.9)]"></div>
+
+        <!-- Indicador inferior de controles -->
+        <div class="absolute bottom-4 left-1/2 -translate-x-1/2 glass-panel rounded-full px-5 py-2 text-xs text-slate-300 flex items-center gap-4 whitespace-nowrap">
+            <span><strong class="text-teal-300">WASD</strong> Mover</span>
+            <span><strong class="text-teal-300">Mouse</strong> Mirar</span>
+            <span><strong class="text-teal-300">Espacio</strong> Saltar</span>
+            <span><strong class="text-teal-300">M</strong> Menú</span>
+        </div>
+    </div>
+
+    <!-- Pantalla de Inicio / Menú Principal (Desktop & Quest Browser) -->
+    <div id="landing-overlay" class="fixed inset-0 z-20 flex items-center justify-center p-4 bg-gradient-to-b from-[#06111c]/80 via-[#071929]/65 to-[#040c14]/85 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl p-6 sm:p-10 max-w-2xl w-full text-center relative overflow-hidden">
+            <!-- Acento decorativo superior -->
+            <div class="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-1 bg-gradient-to-r from-transparent via-teal-400 to-transparent rounded-full"></div>
+
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-300 text-xs font-semibold tracking-wider uppercase mb-4">
+                <span>WebXR</span> • <span>Meta Quest 3</span> • <span>Low Poly Suavizado</span>
+            </div>
+
+            <h1 class="font-display text-4xl sm:text-6xl font-bold tracking-tight text-white mb-3">
+                LABERINTO <span class="text-transparent bg-clip-text bg-gradient-to-r from-teal-300 to-cyan-400">XR</span>
+            </h1>
+
+            <p class="text-slate-300 text-sm sm:text-base max-w-lg mx-auto mb-7 leading-relaxed">
+                Encuentra el portal luminoso antes de que el tiempo llegue a cero. La música acelerará cuando quede menos de un minuto. ¡Mantente en movimiento!
+            </p>
+
+            <!-- Botones principales -->
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-7">
+                <button id="btn-enter-vr" class="btn-glow w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-teal-400 to-cyan-500 text-slate-950 font-extrabold text-base sm:text-lg tracking-tight cursor-pointer flex items-center justify-center gap-2.5">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2 10a4 4 0 014-4h12a4 4 0 014 4v4a4 4 0 01-4 4h-2.5l-1.8-2.4a2 2 0 00-3.4 0L8.5 18H6a4 4 0 01-4-4v-4z"/>
+                        <circle cx="8" cy="12" r="1.5" fill="currentColor"/>
+                        <circle cx="16" cy="12" r="1.5" fill="currentColor"/>
+                    </svg>
+                    Entrar a VR (Quest 3)
+                </button>
+
+                <button id="btn-play-pc" class="w-full sm:w-auto px-7 py-4 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-white font-semibold text-base transition cursor-pointer">
+                    Jugar en PC
+                </button>
+            </div>
+
+            <!-- Estado de WebXR -->
+            <p id="xr-status-text" class="text-xs text-teal-300/80 mb-6 min-h-[1rem]"></p>
+
+            <!-- Resumen de controles -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left text-xs sm:text-sm">
+                <div class="rounded-2xl bg-slate-900/55 border border-slate-700/50 p-4">
+                    <div class="font-bold text-teal-300 mb-2 flex items-center gap-2">
+                        <span>🥽</span> Controles Meta Quest 3
+                    </div>
+                    <ul class="space-y-1 text-slate-300">
+                        <li>• <strong class="text-white">Stick Izquierdo:</strong> Moverse</li>
+                        <li>• <strong class="text-white">Stick Derecho:</strong> Girar cámara</li>
+                        <li>• <strong class="text-white">A / X / Gatillo / Grip:</strong> Saltar (1 mano)</li>
+                        <li>• <strong class="text-white">Botón B / Y:</strong> Menú VR (Terminar)</li>
+                    </ul>
+                </div>
+                <div class="rounded-2xl bg-slate-900/55 border border-slate-700/50 p-4">
+                    <div class="font-bold text-cyan-300 mb-2 flex items-center gap-2">
+                        <span>💻</span> Controles PC
+                    </div>
+                    <ul class="space-y-1 text-slate-300">
+                        <li>• <strong class="text-white">W, A, S, D:</strong> Moverse</li>
+                        <li>• <strong class="text-white">Mouse / Flechas:</strong> Mirar</li>
+                        <li>• <strong class="text-white">Espacio:</strong> Saltar</li>
+                        <li>• <strong class="text-white">ESC / M:</strong> Menú / Pausa</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Pausa / Victoria / Fin de Tiempo (Desktop) -->
+    <div id="state-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#040c14]/75 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl p-7 sm:p-9 max-w-md w-full text-center">
+            <div id="state-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 bg-teal-500/20 text-teal-300 border border-teal-400/30">
+                Pausa
+            </div>
+            <h2 id="state-title" class="font-display text-3xl sm:text-4xl font-bold text-white mb-2">Menú</h2>
+            <p id="state-desc" class="text-slate-300 text-sm mb-6">¿Qué deseas hacer?</p>
+
+            <div class="flex flex-col gap-3">
+                <button id="state-resume-btn" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-500 text-slate-950 font-bold text-base cursor-pointer hover:brightness-110 transition">
+                    Reanudar
+                </button>
+                <button id="state-restart-btn" class="w-full py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-white font-semibold text-base cursor-pointer transition">
+                    Reiniciar Laberinto
+                </button>
+                <button id="state-mute-btn" class="w-full py-3 rounded-xl bg-slate-800/70 hover:bg-slate-700/70 border border-slate-600/50 text-teal-200 font-semibold text-sm cursor-pointer transition">
+                    Música: ON
+                </button>
+                <button id="state-exit-btn" class="w-full py-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 font-semibold text-sm cursor-pointer transition">
+                    Terminar Experiencia
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js vía ES Modules (CDN confiable) -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // =========================================================================
+        // 1. CONFIGURACIÓN GENERAL Y ESTADO DEL JUEGO
+        // =========================================================================
+        const CONFIG = {
+            gridSize: 15,            // 15x15 celdas (impar para backtracking perfecto)
+            cellSize: 4.8,           // Corredores amplios e inmersivos en Meta Quest 3
+            wallHeight: 4.4,         // Muros altos
+            wallThickness: 0.9,      // Grosor visual y de colisión
+            playerRadius: 0.55,      // Radio de colisión del jugador
+            eyeHeight: 1.65,         // Altura en escritorio
+            moveSpeed: 5.2,          // Velocidad de caminata (m/s)
+            turnSpeed: 2.0,          // Velocidad de giro con stick derecho
+            jumpVelocity: 6.8,       // Impulso del salto (modo 1 mano)
+            gravity: 16.5,           // Gravedad suave para salto cómodo en VR
+            initialTime: 300         // 5:00 minutos (300 segundos)
+        };
+
+        const STATE = {
+            mode: 'landing',         // 'landing' | 'playing' | 'paused' | 'won' | 'lost'
+            inVR: false,
+            timeRemaining: CONFIG.initialTime,
+            isMuted: false,
+            velocityY: 0,
+            isGrounded: true,
+            playerYOffset: 0,        // Altura de salto acumulada sobre el suelo
+            cameraYaw: 0,            // Rotación horizontal en escritorio
+            cameraPitch: 0,          // Rotación vertical en escritorio
+            prevJumpPressed: false,
+            prevMenuPressed: false,
+            lastSecondTick: 300,
+            vrMenuVisible: false,
+            xrSession: null
+        };
+
+        // Referencias DOM
+        const dom = {
+            container: document.getElementById('scene-container'),
+            landing: document.getElementById('landing-overlay'),
+            desktopHud: document.getElementById('desktop-hud'),
+            stateOverlay: document.getElementById('state-overlay'),
+            btnEnterVR: document.getElementById('btn-enter-vr'),
+            btnPlayPC: document.getElementById('btn-play-pc'),
+            xrStatus: document.getElementById('xr-status-text'),
+            hudTimer: document.getElementById('hud-timer'),
+            hudMuteBtn: document.getElementById('hud-mute-btn'),
+            hudMuteIcon: document.getElementById('hud-mute-icon'),
+            hudMuteText: document.getElementById('hud-mute-text'),
+            hudMenuBtn: document.getElementById('hud-menu-btn'),
+            stateBadge: document.getElementById('state-badge'),
+            stateTitle: document.getElementById('state-title'),
+            stateDesc: document.getElementById('state-desc'),
+            stateResumeBtn: document.getElementById('state-resume-btn'),
+            stateRestartBtn: document.getElementById('state-restart-btn'),
+            stateMuteBtn: document.getElementById('state-mute-btn'),
+            stateExitBtn: document.getElementById('state-exit-btn')
+        };
+
+        // =========================================================================
+        // 2. SINTETIZADOR DE MÚSICA URGENTE (Web Audio API - Cero dependencias)
+        // =========================================================================
+        class UrgentMusicEngine {
+            constructor() {
+                this.ctx = null;
+                this.masterGain = null;
+                this.isPlaying = false;
+                this.step = 0;
+                this.timerId = null;
+                this.bpm = 132; // Ritmo enérgico synthwave/electrónico
+                // Escala menor tensa (La menor / Re menor) en Hz
+                this.bassLine = [110, 110, 130.81, 110, 146.83, 110, 130.81, 98];
+                this.arpNotes = [
+                    440, 523.25, 659.25, 523.25,
+                    587.33, 440, 659.25, 783.99,
+                    659.25, 523.25, 440, 392.00,
+                    440, 523.25, 659.25, 880
+                ];
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    this.ctx = new AudioCtx();
+                    this.masterGain = this.ctx.createGain();
+                    this.masterGain.gain.value = STATE.isMuted ? 0 : 0.28;
+                    this.masterGain.connect(this.ctx.destination);
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            setMuted(muted) {
+                STATE.isMuted = muted;
+                if (this.masterGain && this.ctx) {
+                    this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.28, this.ctx.currentTime, 0.05);
+                }
+            }
+
+            start() {
+                this.init();
+                if (this.isPlaying || !this.ctx) return;
+                this.isPlaying = true;
+                this.scheduleNext();
+            }
+
+            stop() {
+                this.isPlaying = false;
+                if (this.timerId) {
+                    clearTimeout(this.timerId);
+                    this.timerId = null;
+                }
+            }
+
+            scheduleNext() {
+                if (!this.isPlaying) return;
+                // Acelera la canción cuando queda menos de 60 segundos para generar urgencia
+                const targetBpm = (STATE.mode === 'playing' && STATE.timeRemaining <= 60) ? 158 : 132;
+                this.bpm += (targetBpm - this.bpm) * 0.2;
+
+                const sixteenthMs = (60 / this.bpm) * 1000 * 0.25;
+                if (!STATE.isMuted && this.ctx && this.ctx.state === 'running' && STATE.mode === 'playing') {
+                    this.playStep(this.step);
+                }
+                this.step = (this.step + 1) % 16;
+                this.timerId = setTimeout(() => this.scheduleNext(), sixteenthMs);
+            }
+
+            playStep(step) {
+                const now = this.ctx.currentTime;
+
+                // Bombo (Kick) en cada pulso (0, 4, 8, 12)
+                if (step % 4 === 0) {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(145, now);
+                    osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+                    gain.gain.setValueAtTime(0.65, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                }
+
+                // Hi-hat metálico rápido en contratiempos
+                if (step % 2 === 1) {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(4200 + Math.random() * 1800, now);
+                    gain.gain.setValueAtTime(0.03, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.045);
+                }
+
+                // Bajo pulsante synthwave
+                const bassFreq = this.bassLine[Math.floor(step / 2) % this.bassLine.length];
+                const bOsc = this.ctx.createOscillator();
+                const bFilter = this.ctx.createBiquadFilter();
+                const bGain = this.ctx.createGain();
+                bOsc.type = 'sawtooth';
+                bOsc.frequency.setValueAtTime(bassFreq, now);
+                bFilter.type = 'lowpass';
+                bFilter.frequency.setValueAtTime(step % 2 === 0 ? 520 : 280, now);
+                bGain.gain.setValueAtTime(0.18, now);
+                bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                bOsc.connect(bFilter);
+                bFilter.connect(bGain);
+                bGain.connect(this.masterGain);
+                bOsc.start(now);
+                bOsc.stop(now + 0.14);
+
+                // Arpegio agudo tenso que impulsa a correr
+                if (step % 2 === 0 || STATE.timeRemaining <= 60) {
+                    const noteFreq = this.arpNotes[step % this.arpNotes.length];
+                    const aOsc = this.ctx.createOscillator();
+                    const aGain = this.ctx.createGain();
+                    aOsc.type = 'triangle';
+                    aOsc.frequency.setValueAtTime(noteFreq, now);
+                    aGain.gain.setValueAtTime(0.09, now);
+                    aGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                    aOsc.connect(aGain);
+                    aGain.connect(this.masterGain);
+                    aOsc.start(now);
+                    aOsc.stop(now + 0.12);
+                }
+            }
+
+            playJumpSfx() {
+                this.init();
+                if (STATE.isMuted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(190, now);
+                osc.frequency.exponentialRampToValueAtTime(480, now + 0.16);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+
+            playVictorySfx() {
+                this.init();
+                if (STATE.isMuted || !this.ctx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((f, i) => {
+                    const now = this.ctx.currentTime + i * 0.12;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(f, now);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.58);
+                });
+            }
+
+            playLoseSfx() {
+                this.init();
+                if (STATE.isMuted || !this.ctx) return;
+                const notes = [293.66, 261.63, 220, 174.61];
+                notes.forEach((f, i) => {
+                    const now = this.ctx.currentTime + i * 0.16;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(f, now);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.4);
+                });
+            }
+        }
+
+        const music = new UrgentMusicEngine();
+
+        // =========================================================================
+        // 3. TEXTURAS PROCEDURALES SUAVIZADAS (Estilo Low Poly Smooth)
+        // =========================================================================
+        function createSmoothStoneTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Gradiente vertical suave con sensación de oclusión ambiental en la base
+            const grad = ctx.createLinearGradient(0, 0, 0, 512);
+            grad.addColorStop(0, '#3e6273');
+            grad.addColorStop(0.55, '#2b4858');
+            grad.addColorStop(1, '#182b36');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Bloques suaves estilizados
+            ctx.strokeStyle = 'rgba(15, 30, 40, 0.25)';
+            ctx.lineWidth = 4;
+            for (let y = 0; y < 512; y += 64) {
+                const offset = (y / 64) % 2 === 0 ? 0 : 64;
+                for (let x = -64; x < 512; x += 128) {
+                    const shade = Math.random() * 14 - 7;
+                    ctx.fillStyle = `rgba(${200 + shade}, ${230 + shade}, 240, 0.04)`;
+                    ctx.beginPath();
+                    ctx.roundRect(x + offset + 3, y + 3, 122, 58, 10);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            }
+
+            // Sutil brillo superior tipo musgo/escarcha
+            const topGlow = ctx.createLinearGradient(0, 0, 0, 90);
+            topGlow.addColorStop(0, 'rgba(94, 234, 212, 0.16)');
+            topGlow.addColorStop(1, 'rgba(94, 234, 212, 0)');
+            ctx.fillStyle = topGlow;
+            ctx.fillRect(0, 0, 512, 90);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        function createSmoothGroundTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#142a34';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Manchas suaves tipo musgo/tierra estilizada
+            for (let i = 0; i < 65; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const r = 20 + Math.random() * 65;
+                const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+                g.addColorStop(0, Math.random() > 0.5 ? 'rgba(45, 118, 118, 0.18)' : 'rgba(20, 52, 66, 0.25)');
+                g.addColorStop(1, 'rgba(20, 42, 52, 0)');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Líneas sutiles de baldosa suave
+            ctx.strokeStyle = 'rgba(94, 234, 212, 0.06)';
+            ctx.lineWidth = 2;
+            for (let i = 0; i <= 512; i += 128) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(CONFIG.gridSize, CONFIG.gridSize);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        // =========================================================================
+        // 4. ESCENA THREE.JS, ILUMINACIÓN Y RIG WEBXR
+        // =========================================================================
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a1c2b);
+        scene.fog = new THREE.FogExp2(0x0b2131, 0.028);
+
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 140);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.xr.enabled = true;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        dom.container.appendChild(renderer.domElement);
+
+        // Rig del jugador (se mueve en XZ y salta en Y; la cámara VR va dentro)
+        const playerRig = new THREE.Group();
+        playerRig.add(camera);
+        scene.add(playerRig);
+
+        // Iluminación atmosférica (Crepúsculo místico azul-turquesa)
+        const hemiLight = new THREE.HemisphereLight(0x7fd8e8, 0x162936, 0.95);
+        scene.add(hemiLight);
+
+        const moonLight = new THREE.DirectionalLight(0xaee8ff, 1.1);
+        moonLight.position.set(28, 52, 22);
+        moonLight.castShadow = true;
+        moonLight.shadow.mapSize.set(1024, 1024);
+        moonLight.shadow.camera.near = 10;
+        moonLight.shadow.camera.far = 120;
+        const d = 45;
+        moonLight.shadow.camera.left = -d;
+        moonLight.shadow.camera.right = d;
+        moonLight.shadow.camera.top = d;
+        moonLight.shadow.camera.bottom = -d;
+        scene.add(moonLight);
+
+        // Contenedor para el laberinto generado dinámicamente
+        const mazeGroup = new THREE.Group();
+        scene.add(mazeGroup);
+
+        // Materiales suavizados (flatShading: false)
+        const wallTex = createSmoothStoneTexture();
+        const groundTex = createSmoothGroundTexture();
+
+        const wallMat = new THREE.MeshStandardMaterial({
+            map: wallTex,
+            roughness: 0.72,
+            metalness: 0.08,
+            flatShading: false
+        });
+
+        const wallCapMat = new THREE.MeshStandardMaterial({
+            color: 0x3b6e75,
+            roughness: 0.65,
+            metalness: 0.1,
+            flatShading: false
+        });
+
+        const groundMat = new THREE.MeshStandardMaterial({
+            map: groundTex,
+            roughness: 0.88,
+            metalness: 0.05
+        });
+
+        const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.9, flatShading: false });
+        const treeLeafMat = new THREE.MeshStandardMaterial({ color: 0x1d6f6a, roughness: 0.75, flatShading: false });
+        const rockMat = new THREE.MeshStandardMaterial({ color: 0x39505c, roughness: 0.82, flatShading: false });
+        const crystalMat = new THREE.MeshStandardMaterial({
+            color: 0x5eead4,
+            emissive: 0x14b8a6,
+            emissiveIntensity: 1.1,
+            roughness: 0.25,
+            flatShading: false
+        });
+
+        // =========================================================================
+        // 5. GENERADOR PROCEDURAL DE LABERINTO (Recursive Backtracking)
+        // =========================================================================
+        let wallBoxes = []; // Arreglo de AABBs {minX, maxX, minZ, maxZ}
+        let exitWorldPos = new THREE.Vector3();
+        let exitPortalGroup = null;
+        let fireflies = null;
+        let portalRings = [];
+
+        function generateMazeGrid(size) {
+            // 1 = pared, 0 = camino
+            const grid = Array.from({ length: size }, () => Array(size).fill(1));
+            const stack = [];
+            const start = { x: 1, z: 1 };
+            grid[start.z][start.x] = 0;
+            stack.push(start);
+
+            const dirs = [
+                { dx: 0, dz: -2 },
+                { dx: 2, dz: 0 },
+                { dx: 0, dz: 2 },
+                { dx: -2, dz: 0 }
+            ];
+
+            while (stack.length > 0) {
+                const curr = stack[stack.length - 1];
+                const neighbors = [];
+
+                for (const d of dirs) {
+                    const nx = curr.x + d.dx;
+                    const nz = curr.z + d.dz;
+                    if (nx > 0 && nx < size - 1 && nz > 0 && nz < size - 1 && grid[nz][nx] === 1) {
+                        neighbors.push({ nx, nz, mx: curr.x + d.dx / 2, mz: curr.z + d.dz / 2 });
+                    }
+                }
+
+                if (neighbors.length > 0) {
+                    const next = neighbors[Math.floor(Math.random() * neighbors.length)];
+                    grid[next.mz][next.mx] = 0;
+                    grid[next.nz][next.nx] = 0;
+                    stack.push({ x: next.nx, z: next.nz });
+                } else {
+                    stack.pop();
+                }
+            }
+            return grid;
+        }
+
+        function buildMaze() {
+            // Limpiar laberinto anterior
+            while (mazeGroup.children.length > 0) {
+                mazeGroup.remove(mazeGroup.children[0]);
+            }
+            wallBoxes = [];
+            portalRings = [];
+
+            const grid = generateMazeGrid(CONFIG.gridSize);
+            const size = CONFIG.gridSize;
+            const cs = CONFIG.cellSize;
+            const wh = CONFIG.wallHeight;
+            const totalSize = size * cs;
+            const halfTotal = totalSize / 2;
+
+            // Suelo amplio
+            const groundGeo = new THREE.PlaneGeometry(totalSize + 24, totalSize + 24);
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            mazeGroup.add(ground);
+
+            // Geometrías reutilizables para alto rendimiento en Meta Quest 3
+            const wallGeo = new THREE.BoxGeometry(cs, wh, cs);
+            const capGeo = new THREE.BoxGeometry(cs + 0.16, 0.28, cs + 0.16);
+            const treeTrunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.4, 8);
+            const treeLeafGeo = new THREE.IcosahedronGeometry(1.05, 1); // Low poly suavizado
+            const rockGeo = new THREE.DodecahedronGeometry(0.55, 1);
+            const crystalGeo = new THREE.OctahedronGeometry(0.28, 0);
+
+            for (let z = 0; z < size; z++) {
+                for (let x = 0; x < size; x++) {
+                    const wx = x * cs - halfTotal + cs / 2;
+                    const wz = z * cs - halfTotal + cs / 2;
+
+                    if (grid[z][x] === 1) {
+                        const wall = new THREE.Mesh(wallGeo, wallMat);
+                        wall.position.set(wx, wh / 2, wz);
+                        wall.castShadow = true;
+                        wall.receiveShadow = true;
+                        mazeGroup.add(wall);
+
+                        const cap = new THREE.Mesh(capGeo, wallCapMat);
+                        cap.position.set(wx, wh + 0.14, wz);
+                        mazeGroup.add(cap);
+
+                        // Caja de colisión AABB
+                        wallBoxes.push({
+                            minX: wx - cs / 2,
+                            maxX: wx + cs / 2,
+                            minZ: wz - cs / 2,
+                            maxZ: wz + cs / 2
+                        });
+
+                        // Decoración ocasional sobre los muros (árboles suaves low-poly)
+                        if (Math.random() < 0.22 && (x % 2 === 0 || z % 2 === 0)) {
+                            const trunk = new THREE.Mesh(treeTrunkGeo, treeTrunkMat);
+                            trunk.position.set(wx, wh + 0.85, wz);
+                            mazeGroup.add(trunk);
+
+                            const crown = new THREE.Mesh(treeLeafGeo, treeLeafMat);
+                            crown.position.set(wx, wh + 2.0, wz);
+                            const s = 0.85 + Math.random() * 0.45;
+                            crown.scale.set(s, s * 1.1, s);
+                            mazeGroup.add(crown);
+                        }
+                    } else {
+                        // En los pasillos: cristales luminosos o rocas suaves en esquinas
+                        if (!(x === 1 && z === 1) && !(x === size - 2 && z === size - 2)) {
+                            if (Math.random() < 0.16) {
+                                const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+                                const offset = cs * 0.34;
+                                crystal.position.set(
+                                    wx + (Math.random() > 0.5 ? offset : -offset),
+                                    0.45,
+                                    wz + (Math.random() > 0.5 ? offset : -offset)
+                                );
+                                mazeGroup.add(crystal);
+                            } else if (Math.random() < 0.14) {
+                                const rock = new THREE.Mesh(rockGeo, rockMat);
+                                rock.position.set(wx + (Math.random() - 0.5) * 2.2, 0.25, wz + (Math.random() - 0.5) * 2.2);
+                                rock.scale.set(1, 0.65, 1);
+                                mazeGroup.add(rock);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Posición inicial del jugador (1, 1)
+            const startX = 1 * cs - halfTotal + cs / 2;
+            const startZ = 1 * cs - halfTotal + cs / 2;
+            playerRig.position.set(startX, 0, startZ);
+            STATE.cameraYaw = -Math.PI / 4;
+            STATE.cameraPitch = 0;
+            STATE.playerYOffset = 0;
+            STATE.velocityY = 0;
+            STATE.isGrounded = true;
+
+            // Posición del Portal de Salida (size-2, size-2)
+            const exitX = (size - 2) * cs - halfTotal + cs / 2;
+            const exitZ = (size - 2) * cs - halfTotal + cs / 2;
+            exitWorldPos.set(exitX, 0, exitZ);
+
+            // Construir Portal de Salida luminoso + Haz vertical visible desde lejos
+            exitPortalGroup = new THREE.Group();
+            exitPortalGroup.position.set(exitX, 0, exitZ);
+
+            const ringGeo = new THREE.TorusGeometry(1.55, 0.16, 16, 48);
+            const ringMat = new THREE.MeshStandardMaterial({
+                color: 0x5eead4,
+                emissive: 0x2dd4bf,
+                emissiveIntensity: 1.8,
+                roughness: 0.2
+            });
+            const ring1 = new THREE.Mesh(ringGeo, ringMat);
+            ring1.position.y = 2.1;
+            exitPortalGroup.add(ring1);
+            portalRings.push(ring1);
+
+            const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 12, 36), new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                emissive: 0x0ea5e9,
+                emissiveIntensity: 1.6
+            }));
+            ring2.position.y = 2.1;
+            exitPortalGroup.add(ring2);
+            portalRings.push(ring2);
+
+            // Núcleo del portal
+            const core = new THREE.Mesh(
+                new THREE.CircleGeometry(1.38, 32),
+                new THREE.MeshBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+            );
+            core.position.y = 2.1;
+            exitPortalGroup.add(core);
+
+            // Haz de luz guía hacia el cielo (permite orientarse en el laberinto)
+            const beamGeo = new THREE.CylinderGeometry(0.4, 1.4, 48, 16, 1, true);
+            const beamMat = new THREE.MeshBasicMaterial({
+                color: 0x2dd4bf,
+                transparent: true,
+                opacity: 0.16,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const beam = new THREE.Mesh(beamGeo, beamMat);
+            beam.position.y = 24;
+            exitPortalGroup.add(beam);
+
+            const exitLight = new THREE.PointLight(0x2dd4bf, 3.5, 18);
+            exitLight.position.y = 2.5;
+            exitPortalGroup.add(exitLight);
+
+            mazeGroup.add(exitPortalGroup);
+
+            // Luciérnagas flotantes atmosféricas
+            const count = 220;
+            const posArr = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                posArr[i * 3] = (Math.random() - 0.5) * totalSize;
+                posArr[i * 3 + 1] = 0.6 + Math.random() * 6.5;
+                posArr[i * 3 + 2] = (Math.random() - 0.5) * totalSize;
+            }
+            const ffGeo = new THREE.BufferGeometry();
+            ffGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+            const ffMat = new THREE.PointsMaterial({
+                color: 0x99f6e4,
+                size: 0.18,
+                transparent: true,
+                opacity: 0.75
+            });
+            fireflies = new THREE.Points(ffGeo, ffMat);
+            mazeGroup.add(fireflies);
+        }
+
+        // =========================================================================
+        // 6. PANEL DE MUÑECA DIEGÉTICO + MENÚ 3D INTERACTIVO EN VR
+        // =========================================================================
+        const wristCanvas = document.createElement('canvas');
+        wristCanvas.width = 256;
+        wristCanvas.height = 110;
+        const wristCtx = wristCanvas.getContext('2d');
+        const wristTex = new THREE.CanvasTexture(wristCanvas);
+        const wristMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.18, 0.08),
+            new THREE.MeshBasicMaterial({ map: wristTex, transparent: true })
+        );
+        wristMesh.position.set(0, 0.08, 0.02);
+        wristMesh.rotation.x = -Math.PI / 3;
+
+        function updateWristTimerTexture() {
+            const mins = Math.floor(Math.max(0, STATE.timeRemaining) / 60).toString().padStart(2, '0');
+            const secs = Math.floor(Math.max(0, STATE.timeRemaining) % 60).toString().padStart(2, '0');
+            const urgent = STATE.timeRemaining <= 60;
+
+            wristCtx.clearRect(0, 0, 256, 110);
+            wristCtx.fillStyle = 'rgba(7, 22, 34, 0.85)';
+            wristCtx.beginPath();
+            wristCtx.roundRect(6, 6, 244, 98, 22);
+            wristCtx.fill();
+            wristCtx.strokeStyle = urgent ? '#fb7185' : '#2dd4bf';
+            wristCtx.lineWidth = 4;
+            wristCtx.stroke();
+
+            wristCtx.fillStyle = urgent ? '#fda4af' : '#5eead4';
+            wristCtx.font = 'bold 20px Inter, sans-serif';
+            wristCtx.textAlign = 'center';
+            wristCtx.fillText(urgent ? '¡RÁPIDO!' : 'TIEMPO', 128, 38);
+
+            wristCtx.fillStyle = '#ffffff';
+            wristCtx.font = 'bold 48px monospace';
+            wristCtx.fillText(`${mins}:${secs}`, 128, 86);
+            wristTex.needsUpdate = true;
+
+            dom.hudTimer.textContent = `${mins}:${secs}`;
+            dom.hudTimer.className = `font-display text-2xl sm:text-3xl font-bold tracking-tight ${urgent ? 'text-rose-400 animate-pulse' : 'text-white'}`;
+        }
+
+        // Menú 3D flotante dentro de VR
+        const vrMenuGroup = new THREE.Group();
+        vrMenuGroup.visible = false;
+        scene.add(vrMenuGroup);
+
+        const vrMenuButtons = [];
+        function createVRButton(label, yOffset, bgColor, actionId) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 112;
+            const ctx = c.getContext('2d');
+
+            const draw = (hovered) => {
+                ctx.clearRect(0, 0, 512, 112);
+                ctx.fillStyle = hovered ? '#2dd4bf' : bgColor;
+                ctx.beginPath();
+                ctx.roundRect(10, 10, 492, 92, 24);
+                ctx.fill();
+                ctx.strokeStyle = hovered ? '#ffffff' : 'rgba(255,255,255,0.28)';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+                ctx.fillStyle = hovered ? '#06202b' : '#ffffff';
+                ctx.font = 'bold 34px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(label(), 256, 56);
+            };
+            draw(false);
+
+            const tex = new THREE.CanvasTexture(c);
+            const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+            const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.21), mat);
+            mesh.position.set(0, yOffset, 0.02);
+            mesh.userData = { actionId, draw, tex, hovered: false };
+            vrMenuGroup.add(mesh);
+            vrMenuButtons.push(mesh);
+            return mesh;
+        }
+
+        // Fondo del menú VR
+        const vrBg = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.18, 1.25),
+            new THREE.MeshBasicMaterial({ color: 0x071929, transparent: true, opacity: 0.92 })
+        );
+        vrMenuGroup.add(vrBg);
+
+        createVRButton(() => (STATE.mode === 'won' || STATE.mode === 'lost') ? 'Jugar de Nuevo' : 'Reanudar', 0.36, '#0f766e', 'resume');
+        createVRButton(() => 'Reiniciar Laberinto', 0.12, '#1e3a4c', 'restart');
+        createVRButton(() => `Música: ${STATE.isMuted ? 'OFF' : 'ON'}`, -0.12, '#1e3a4c', 'mute');
+        createVRButton(() => 'Terminar Experiencia', -0.36, '#9f1239', 'exit');
+
+        function refreshVRMenuLabels() {
+            vrMenuButtons.forEach((btn) => {
+                btn.userData.draw(btn.userData.hovered);
+                btn.userData.tex.needsUpdate = true;
+            });
+        }
+
+        function positionVRMenuInFront() {
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            forward.y = 0;
+            if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+            forward.normalize();
+
+            const camWorldPos = new THREE.Vector3();
+            camera.getWorldPosition(camWorldPos);
+            vrMenuGroup.position.copy(camWorldPos).addScaledVector(forward, 1.75);
+            vrMenuGroup.position.y = Math.max(1.2, camWorldPos.y);
+            vrMenuGroup.lookAt(camWorldPos.x, vrMenuGroup.position.y, camWorldPos.z);
+        }
+
+        function toggleVRMenu(forceState) {
+            STATE.vrMenuVisible = typeof forceState === 'boolean' ? forceState : !STATE.vrMenuVisible;
+            vrMenuGroup.visible = STATE.vrMenuVisible;
+            if (STATE.vrMenuVisible) {
+                positionVRMenuInFront();
+                refreshVRMenuLabels();
+                if (STATE.mode === 'playing') STATE.mode = 'paused';
+            } else {
+                if (STATE.mode === 'paused') STATE.mode = 'playing';
+            }
+        }
+
+        // Controladores Meta Quest 3
+        const controllerLeft = renderer.xr.getController(0);
+        const controllerRight = renderer.xr.getController(1);
+        playerRig.add(controllerLeft);
+        playerRig.add(controllerRight);
+
+        // Reloj en la mano izquierda
+        controllerLeft.add(wristMesh);
+
+        // Láser puntero en la mano derecha
+        const laserGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -3.5)]);
+        const laserLine = new THREE.Line(laserGeo, new THREE.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.75 }));
+        controllerRight.add(laserLine);
+
+        const raycaster = new THREE.Raycaster();
+        const tempMatrix = new THREE.Matrix4();
+
+        function triggerVRMenuAction(actionId) {
+            if (actionId === 'resume') {
+                if (STATE.mode === 'won' || STATE.mode === 'lost') {
+                    restartGame();
+                } else {
+                    toggleVRMenu(false);
+                }
+            } else if (actionId === 'restart') {
+                restartGame();
+            } else if (actionId === 'mute') {
+                toggleMute();
+                refreshVRMenuLabels();
+            } else if (actionId === 'exit') {
+                endExperience();
+            }
+        }
+
+        controllerRight.addEventListener('selectstart', () => {
+            if (!STATE.vrMenuVisible) return;
+            tempMatrix.identity().extractRotation(controllerRight.matrixWorld);
+            raycaster.ray.origin.setFromMatrixPosition(controllerRight.matrixWorld);
+            raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+            const hits = raycaster.intersectObjects(vrMenuButtons);
+            if (hits.length > 0) {
+                triggerVRMenuAction(hits[0].object.userData.actionId);
+            }
+        });
+
+        // =========================================================================
+        // 7. FÍSICA, SALTO (1 MANO) Y COLISIONES
+        // =========================================================================
+        function triggerJump() {
+            if (STATE.isGrounded && STATE.mode === 'playing') {
+                STATE.velocityY = CONFIG.jumpVelocity;
+                STATE.isGrounded = false;
+                music.playJumpSfx();
+            }
+        }
+
+        function collidesWithWall(nx, nz) {
+            const r = CONFIG.playerRadius;
+            for (let i = 0; i < wallBoxes.length; i++) {
+                const b = wallBoxes[i];
+                if (nx + r > b.minX && nx - r < b.maxX && nz + r > b.minZ && nz - r < b.maxZ) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function movePlayerWithCollision(dx, dz) {
+            const nextX = playerRig.position.x + dx;
+            const nextZ = playerRig.position.z + dz;
+            if (!collidesWithWall(nextX, playerRig.position.z)) {
+                playerRig.position.x = nextX;
+            }
+            if (!collidesWithWall(playerRig.position.x, nextZ)) {
+                playerRig.position.z = nextZ;
+            }
+        }
+
+        // =========================================================================
+        // 8. CONTROLES DE ESCRITORIO (Fallback WASD + Mouse + Espacio)
+        // =========================================================================
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space' && STATE.mode === 'playing') {
+                e.preventDefault();
+                triggerJump();
+            }
+            if ((e.code === 'KeyM' || e.code === 'Escape') && (STATE.mode === 'playing' || STATE.mode === 'paused')) {
+                if (STATE.mode === 'playing') openStateOverlay('paused');
+                else if (STATE.mode === 'paused') resumeGame();
+            }
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        document.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement === renderer.domElement && STATE.mode === 'playing' && !STATE.inVR) {
+                STATE.cameraYaw -= e.movementX * 0.0024;
+                STATE.cameraPitch = Math.max(-1.25, Math.min(1.25, STATE.cameraPitch - e.movementY * 0.0024));
+            }
+        });
+
+        renderer.domElement.addEventListener('click', () => {
+            if (STATE.mode === 'playing' && !STATE.inVR && document.pointerLockElement !== renderer.domElement) {
+                renderer.domElement.requestPointerLock?.();
+            }
+        });
+
+        // =========================================================================
+        // 9. FLUJO DEL JUEGO Y ESTADOS
+        // =========================================================================
+        function toggleMute() {
+            music.setMuted(!STATE.isMuted);
+            dom.hudMuteIcon.textContent = STATE.isMuted ? '🔇' : '🔊';
+            dom.hudMuteText.textContent = `Música: ${STATE.isMuted ? 'OFF' : 'ON'}`;
+            dom.stateMuteBtn.textContent = `Música: ${STATE.isMuted ? 'OFF' : 'ON'}`;
+        }
+
+        function openStateOverlay(type) {
+            STATE.mode = type;
+            if (document.pointerLockElement) document.exitPointerLock?.();
+
+            if (STATE.inVR) {
+                toggleVRMenu(true);
+                return;
+            }
+
+            dom.stateOverlay.classList.remove('hidden');
+            if (type === 'paused') {
+                dom.stateBadge.textContent = 'Pausa';
+                dom.stateBadge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 bg-teal-500/20 text-teal-300 border border-teal-400/30';
+                dom.stateTitle.textContent = 'Menú';
+                dom.stateDesc.textContent = 'El reloj está detenido. ¿Qué deseas hacer?';
+                dom.stateResumeBtn.textContent = 'Reanudar';
+                dom.stateResumeBtn.classList.remove('hidden');
+            } else if (type === 'won') {
+                dom.stateBadge.textContent = '¡Victoria!';
+                dom.stateBadge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+                dom.stateTitle.textContent = '¡Escapaste!';
+                dom.stateDesc.textContent = `Lograste salir del laberinto con ${dom.hudTimer.textContent} sobrante.`;
+                dom.stateResumeBtn.classList.add('hidden');
+            } else if (type === 'lost') {
+                dom.stateBadge.textContent = 'Tiempo Agotado';
+                dom.stateBadge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 bg-rose-500/20 text-rose-300 border border-rose-400/30';
+                dom.stateTitle.textContent = 'Fin del Tiempo';
+                dom.stateDesc.textContent = 'El portal se ha cerrado. ¡Inténtalo de nuevo!';
+                dom.stateResumeBtn.classList.add('hidden');
+            }
+        }
+
+        function resumeGame() {
+            STATE.mode = 'playing';
+            dom.stateOverlay.classList.add('hidden');
+            vrMenuGroup.visible = false;
+            STATE.vrMenuVisible = false;
+            if (!STATE.inVR) renderer.domElement.requestPointerLock?.();
+        }
+
+        function restartGame() {
+            STATE.timeRemaining = CONFIG.initialTime;
+            buildMaze();
+            updateWristTimerTexture();
+            dom.stateOverlay.classList.add('hidden');
+            vrMenuGroup.visible = false;
+            STATE.vrMenuVisible = false;
+            STATE.mode = 'playing';
+            music.start();
+            if (!STATE.inVR) renderer.domElement.requestPointerLock?.();
+        }
+
+        async function endExperience() {
+            music.stop();
+            if (STATE.xrSession) {
+                try {
+                    await STATE.xrSession.end();
+                } catch (e) {}
+                STATE.xrSession = null;
+            }
+            if (document.pointerLockElement) document.exitPointerLock?.();
+            STATE.inVR = false;
+            STATE.mode = 'landing';
+            dom.stateOverlay.classList.add('hidden');
+            dom.desktopHud.classList.add('hidden');
+            dom.landing.classList.remove('hidden');
+            vrMenuGroup.visible = false;
+        }
+
+        // Eventos UI
+        dom.btnPlayPC.addEventListener('click', () => {
+            dom.landing.classList.add('hidden');
+            dom.desktopHud.classList.remove('hidden');
+            camera.position.set(0, CONFIG.eyeHeight, 0);
+            restartGame();
+        });
+
+        dom.hudMuteBtn.addEventListener('click', toggleMute);
+        dom.stateMuteBtn.addEventListener('click', toggleMute);
+        dom.hudMenuBtn.addEventListener('click', () => openStateOverlay('paused'));
+        dom.stateResumeBtn.addEventListener('click', resumeGame);
+        dom.stateRestartBtn.addEventListener('click', restartGame);
+        dom.stateExitBtn.addEventListener('click', endExperience);
+
+        // =========================================================================
+        // 10. DETECCIÓN Y SESIÓN WEBXR PARA META QUEST 3
+        // =========================================================================
+        async function setupWebXR() {
+            if (!navigator.xr) {
+                dom.xrStatus.textContent = 'WebXR no está disponible en este navegador. Puedes jugar en PC.';
+                dom.btnEnterVR.disabled = true;
+                dom.btnEnterVR.classList.add('opacity-50', 'cursor-not-allowed');
+                return;
+            }
+            try {
+                const supported = await navigator.xr.isSessionSupported('immersive-vr');
+                if (supported) {
+                    dom.xrStatus.textContent = 'Meta Quest / Visor WebXR detectado y listo.';
+                } else {
+                    dom.xrStatus.textContent = 'No se detectó visor VR activo. Puedes jugar en PC o abrir este enlace en Meta Quest 3.';
+                    dom.btnEnterVR.disabled = true;
+                    dom.btnEnterVR.classList.add('opacity-50', 'cursor-not-allowed');
+                }
+            } catch (err) {
+                dom.xrStatus.textContent = 'No se pudo verificar WebXR. Usa el modo PC.';
+            }
+        }
+
+        dom.btnEnterVR.addEventListener('click', async () => {
+            if (!navigator.xr) return;
+            try {
+                music.init();
+                const session = await navigator.xr.requestSession('immersive-vr', {
+                    optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+                });
+                STATE.xrSession = session;
+                STATE.inVR = true;
+                renderer.xr.setReferenceSpaceType('local-floor');
+                await renderer.xr.setSession(session);
+
+                dom.landing.classList.add('hidden');
+                dom.desktopHud.classList.add('hidden');
+                dom.stateOverlay.classList.add('hidden');
+                camera.position.set(0, 0, 0);
+
+                session.addEventListener('end', () => {
+                    STATE.inVR = false;
+                    STATE.xrSession = null;
+                    STATE.mode = 'landing';
+                    vrMenuGroup.visible = false;
+                    dom.landing.classList.remove('hidden');
+                    music.stop();
+                });
+
+                restartGame();
+            } catch (e) {
+                dom.xrStatus.textContent = 'No se pudo iniciar la sesión VR: ' + e.message;
+            }
+        });
+
+        // =========================================================================
+        // 11. BUCLE PRINCIPAL DE ANIMACIÓN Y ACTUALIZACIÓN
+        // =========================================================================
+        const clock = new THREE.Clock();
+
+        function updateXRControllers(dt) {
+            if (!STATE.inVR || !STATE.xrSession) return;
+
+            const sources = STATE.xrSession.inputSources;
+            let moveX = 0, moveZ = 0, turnAxis = 0;
+            let jumpPressed = false;
+            let menuPressed = false;
+
+            for (const source of sources) {
+                const gp = source.gamepad;
+                if (!gp) continue;
+
+                const axes = gp.axes;
+                const btns = gp.buttons;
+
+                // Stick Izquierdo: Locomoción suave
+                if (source.handedness === 'left' && axes.length >= 4) {
+                    if (Math.abs(axes[2]) > 0.14) moveX = axes[2];
+                    if (Math.abs(axes[3]) > 0.14) moveZ = axes[3];
+                    // X (botón 4), Y (botón 5), Gatillo (0), Grip (1)
+                    if (btns[0]?.pressed || btns[1]?.pressed || btns[4]?.pressed) jumpPressed = true;
+                    if (btns[5]?.pressed) menuPressed = true;
+                }
+
+                // Stick Derecho: Giro suave
+                if (source.handedness === 'right' && axes.length >= 4) {
+                    if (Math.abs(axes[2]) > 0.18) turnAxis = axes[2];
+                    // A (botón 4), B (botón 5), Gatillo (0), Grip (1) -> Salto con una mano
+                    if (!STATE.vrMenuVisible && (btns[0]?.pressed || btns[1]?.pressed || btns[4]?.pressed)) {
+                        jumpPressed = true;
+                    }
+                    if (btns[5]?.pressed) menuPressed = true;
+                }
+            }
+
+            // Toggle menú VR con flanco ascendente (botón B o Y)
+            if (menuPressed && !STATE.prevMenuPressed) {
+                toggleVRMenu();
+            }
+            STATE.prevMenuPressed = menuPressed;
+
+            // Salto con una mano (flanco ascendente)
+            if (jumpPressed && !STATE.prevJumpPressed) {
+                triggerJump();
+            }
+            STATE.prevJumpPressed = jumpPressed;
+
+            // Hover láser sobre botones del menú VR
+            if (STATE.vrMenuVisible) {
+                tempMatrix.identity().extractRotation(controllerRight.matrixWorld);
+                raycaster.ray.origin.setFromMatrixPosition(controllerRight.matrixWorld);
+                raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+                const hits = raycaster.intersectObjects(vrMenuButtons);
+                vrMenuButtons.forEach((btn) => {
+                    const isHit = hits.length > 0 && hits[0].object === btn;
+                    if (btn.userData.hovered !== isHit) {
+                        btn.userData.hovered = isHit;
+                        btn.userData.draw(isHit);
+                        btn.userData.tex.needsUpdate = true;
+                    }
+                });
+                return; // Pausar movimiento mientras el menú está abierto
+            }
+
+            if (STATE.mode !== 'playing') return;
+
+            // Giro del jugador
+            if (turnAxis !== 0) {
+                playerRig.rotation.y -= turnAxis * CONFIG.turnSpeed * dt;
+            }
+
+            // Movimiento relativo a la mirada en VR
+            if (moveX !== 0 || moveZ !== 0) {
+                const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+                forward.y = 0;
+                forward.normalize();
+                const right = new THREE.Vector3().crossVectors(forward, THREE.Object3D.DEFAULT_UP).normalize();
+
+                const moveVec = new THREE.Vector3()
+                    .addScaledVector(forward, -moveZ)
+                    .addScaledVector(right, moveX);
+
+                if (moveVec.lengthSq() > 0.001) {
+                    moveVec.normalize().multiplyScalar(CONFIG.moveSpeed * dt);
+                    movePlayerWithCollision(moveVec.x, moveVec.z);
+                }
+            }
+        }
+
+        function updateDesktopControls(dt) {
+            if (STATE.inVR || STATE.mode !== 'playing') return;
+
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = STATE.cameraYaw;
+            camera.rotation.x = STATE.cameraPitch;
+
+            if (keys['ArrowLeft']) STATE.cameraYaw += 1.8 * dt;
+            if (keys['ArrowRight']) STATE.cameraYaw -= 1.8 * dt;
+
+            let f = 0, s = 0;
+            if (keys['KeyW'] || keys['ArrowUp']) f += 1;
+            if (keys['KeyS'] || keys['ArrowDown']) f -= 1;
+            if (keys['KeyD']) s += 1;
+            if (keys['KeyA']) s -= 1;
+
+            if (f !== 0 || s !== 0) {
+                const forward = new THREE.Vector3(-Math.sin(STATE.cameraYaw), 0, -Math.cos(STATE.cameraYaw));
+                const right = new THREE.Vector3(Math.cos(STATE.cameraYaw), 0, -Math.sin(STATE.cameraYaw));
+                const dir = new THREE.Vector3()
+                    .addScaledVector(forward, f)
+                    .addScaledVector(right, s)
+                    .normalize()
+                    .multiplyScalar(CONFIG.moveSpeed * dt);
+                movePlayerWithCollision(dir.x, dir.z);
+            }
+        }
+
+        function animate() {
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            // Animación del portal y luciérnagas
+            if (portalRings.length >= 2) {
+                portalRings[0].rotation.z = elapsed * 0.9;
+                portalRings[1].rotation.z = -elapsed * 1.4;
+                portalRings[1].rotation.y = Math.sin(elapsed * 1.2) * 0.4;
+            }
+            if (fireflies) {
+                fireflies.position.y = Math.sin(elapsed * 0.7) * 0.25;
+            }
+
+            // Actualizar controles
+            updateXRControllers(dt);
+            updateDesktopControls(dt);
+
+            if (STATE.mode === 'playing') {
+                // Física del salto
+                if (!STATE.isGrounded || STATE.playerYOffset > 0) {
+                    STATE.velocityY -= CONFIG.gravity * dt;
+                    STATE.playerYOffset += STATE.velocityY * dt;
+                    if (STATE.playerYOffset <= 0) {
+                        STATE.playerYOffset = 0;
+                        STATE.velocityY = 0;
+                        STATE.isGrounded = true;
+                    }
+                    playerRig.position.y = STATE.playerYOffset;
+                }
+
+                // Temporizador
+                STATE.timeRemaining -= dt;
+                const secFloor = Math.floor(STATE.timeRemaining);
+                if (secFloor !== STATE.lastSecondTick) {
+                    STATE.lastSecondTick = secFloor;
+                    updateWristTimerTexture();
+                }
+
+                if (STATE.timeRemaining <= 0) {
+                    STATE.timeRemaining = 0;
+                    updateWristTimerTexture();
+                    music.playLoseSfx();
+                    openStateOverlay('lost');
+                }
+
+                // Comprobar llegada al Portal de Salida
+                const dx = playerRig.position.x - exitWorldPos.x;
+                const dz = playerRig.position.z - exitWorldPos.z;
+                if (dx * dx + dz * dz < 4.8) {
+                    music.playVictorySfx();
+                    openStateOverlay('won');
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Redimensionamiento responsivo
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Inicialización
+        buildMaze();
+        updateWristTimerTexture();
+        setupWebXR();
+        renderer.setAnimationLoop(animate);
+    </script>
+</body>
+</html>
