@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Museo WebXR Low Poly — Meta Quest 3</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            overflow: hidden;
+            background-color: #D9E7F4;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #093C5F;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+
+        /* Minimal translucent HUD overlay */
+        #hud {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            max-width: 340px;
+            background: rgba(238, 245, 252, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(57, 101, 141, 0.22);
+            border-radius: 20px;
+            padding: 18px 20px;
+            box-shadow: 0 12px 32px rgba(9, 60, 95, 0.12);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            pointer-events: auto;
+        }
+
+        #hud h1 {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #093C5F;
+            margin-bottom: 4px;
+            letter-spacing: -0.02em;
+        }
+
+        #hud .subtitle {
+            font-size: 0.76rem;
+            color: #39658D;
+            margin-bottom: 12px;
+            font-weight: 500;
+        }
+
+        .badge-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 12px;
+        }
+
+        .badge {
+            font-size: 0.68rem;
+            font-weight: 600;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: rgba(176, 216, 255, 0.55);
+            color: #093C5F;
+            border: 1px solid rgba(57, 101, 141, 0.15);
+        }
+
+        .controls-list {
+            list-style: none;
+            font-size: 0.76rem;
+            line-height: 1.5;
+            color: #1c3a52;
+        }
+
+        .controls-list li {
+            margin-bottom: 5px;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .controls-list .icon {
+            font-size: 0.9rem;
+            line-height: 1.2;
+        }
+
+        /* Floating Exhibit Info Card for Desktop */
+        #exhibit-card {
+            position: fixed;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            z-index: 15;
+            width: min(90vw, 420px);
+            background: rgba(9, 60, 95, 0.88);
+            color: #F4F9FF;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(176, 216, 255, 0.45);
+            border-radius: 20px;
+            padding: 16px 20px;
+            box-shadow: 0 18px 40px rgba(9, 60, 95, 0.28);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        #exhibit-card.visible {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+            pointer-events: auto;
+        }
+
+        #exhibit-card h2 {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #B0D8FF;
+            margin-bottom: 6px;
+        }
+
+        #exhibit-card p {
+            font-size: 0.82rem;
+            line-height: 1.45;
+            color: #E3EFFA;
+        }
+
+        #exhibit-card button {
+            position: absolute;
+            top: 12px;
+            right: 14px;
+            background: rgba(176, 216, 255, 0.2);
+            border: none;
+            color: #fff;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #exhibit-card button:hover {
+            background: rgba(176, 216, 255, 0.35);
+        }
+
+        /* Status pill top-right */
+        #status-pill {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+            background: rgba(238, 245, 252, 0.82);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(57, 101, 141, 0.2);
+            border-radius: 999px;
+            padding: 8px 14px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: #093C5F;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 8px 20px rgba(9, 60, 95, 0.08);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+        }
+
+        /* Style override for Three.js VRButton */
+        #VRButton {
+            position: fixed !important;
+            bottom: 24px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            width: auto !important;
+            min-width: 210px !important;
+            padding: 14px 28px !important;
+            border-radius: 999px !important;
+            border: 1px solid rgba(176, 216, 255, 0.6) !important;
+            background: linear-gradient(135deg, #093C5F 0%, #39658D 100%) !important;
+            color: #FFFFFF !important;
+            font-family: 'Inter', sans-serif !important;
+            font-size: 0.86rem !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.04em !important;
+            box-shadow: 0 12px 30px rgba(9, 60, 95, 0.35) !important;
+            opacity: 1 !important;
+            transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+            z-index: 20 !important;
+        }
+
+        #VRButton:hover {
+            transform: translateX(-50%) scale(1.04) !important;
+            box-shadow: 0 16px 36px rgba(9, 60, 95, 0.45) !important;
+        }
+
+        @media (max-width: 640px) {
+            #hud {
+                top: 12px;
+                left: 12px;
+                right: 12px;
+                max-width: none;
+                padding: 14px 16px;
+            }
+            #status-pill {
+                display: none;
+            }
+        }
+    </style>
+
+    <!-- ES Module Import Map pointing to Three.js CDN -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <!-- Minimal HUD Overlay in Spanish -->
+    <div id="hud">
+        <h1>Museo Low Poly Suavizado</h1>
+        <p class="subtitle">Experiencia WebXR • Estética Claymorphism</p>
+        <div class="badge-row">
+            <span class="badge">Meta Quest 3</span>
+            <span class="badge">Hand Tracking</span>
+            <span class="badge">Local-Floor</span>
+        </div>
+        <ul class="controls-list">
+            <li><span class="icon">🤌</span><span><strong>VR (Manos):</strong> Apunta al suelo con la mano derecha y haz <strong>pellizco (pinch)</strong> para teletransportarte.</span></li>
+            <li><span class="icon">✨</span><span><strong>Inspeccionar:</strong> Apunta o pellizca cerca de una pieza para resaltarla y leer su ficha holográfica.</span></li>
+            <li><span class="icon">🖥️</span><span><strong>Escritorio:</strong> Arrastra el ratón para mirar, usa <strong>WASD / Flechas</strong> para caminar y haz clic en las obras.</span></li>
+        </ul>
+    </div>
+
+    <div id="status-pill">
+        <span class="dot"></span>
+        <span id="status-text">Listo para WebXR / Escritorio</span>
+    </div>
+
+    <!-- Desktop Exhibit Info Card -->
+    <div id="exhibit-card">
+        <button id="close-card" title="Cerrar">✕</button>
+        <h2 id="card-title">Título de la obra</h2>
+        <p id="card-desc">Descripción de la obra.</p>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { VRButton } from 'three/addons/webxr/VRButton.js';
+        import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+
+        // ============================================================
+        // 1. PALETA DE COLORES (Ice Blue, Deep Navy & Claymorphism)
+        // ============================================================
+        const PALETTE = {
+            walls: 0xD9E7F4,        // Azul hielo suave para muros
+            pedestal: 0xEEEEEE,     // Mármol / arcilla mate
+            trim: 0x39658D,         // Azul acero arquitectónico
+            deepNavy: 0x093C5F,     // Azul marino profundo
+            glow: 0xB0D8FF,         // Luz celeste / UI holográfica
+            floorDark: 0x121C24,    // Acentos oscuros del suelo
+            floorLight: 0xE6EEF5,   // Baldosas principales claras
+            jade: 0x2E9B7D,         // Pieza 1: Máscara de Jade
+            jadeAccent: 0x7CE0C3,
+            ceramic: 0xD98A6C,      // Pieza 2: Ánfora de cerámica
+            ceramicBand: 0xF5EFE6,
+            temple: 0xC9B99B,       // Pieza 3: Pirámide / Templo
+            crystal: 0x62C8FF       // Pieza 4: Cristal Holográfico
+        };
+
+        // ============================================================
+        // 2. ESCENA, CÁMARA, RIG DE JUGADOR Y RENDERER
+        // ============================================================
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(PALETTE.walls);
+        scene.fog = new THREE.FogExp2(PALETTE.walls, 0.028);
+
+        // Camera Rig: mover este grupo mueve al usuario en VR y en escritorio
+        const playerRig = new THREE.Group();
+        playerRig.position.set(0, 0, 7.2);
+        scene.add(playerRig);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 80);
+        camera.position.set(0, 1.65, 0); // Altura de ojos en escritorio (VR usa local-floor)
+        playerRig.add(camera);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.12;
+        renderer.xr.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // Botón VR oficial solicitando local-floor y hand-tracking (Meta Quest 3)
+        const vrButton = VRButton.createButton(renderer, {
+            requiredFeatures: ['local-floor'],
+            optionalFeatures: ['hand-tracking']
+        });
+        vrButton.textContent = 'ENTRAR EN VR';
+        document.body.appendChild(vrButton);
+
+        const statusText = document.getElementById('status-text');
+        renderer.xr.addEventListener('sessionstart', () => {
+            camera.position.set(0, 0, 0); // local-floor controla la altura real
+            statusText.textContent = 'Sesión WebXR activa (Quest 3)';
+            document.getElementById('hud').style.opacity = '0.15';
+        });
+        renderer.xr.addEventListener('sessionend', () => {
+            camera.position.set(0, 1.65, 0);
+            statusText.textContent = 'Listo para WebXR / Escritorio';
+            document.getElementById('hud').style.opacity = '1';
+        });
+
+        // ============================================================
+        // 3. ILUMINACIÓN DE GALERÍA (Fría ambiental + Focos cálidos)
+        // ============================================================
+        const hemiLight = new THREE.HemisphereLight(0xF0F7FF, 0x39658D, 0.95);
+        hemiLight.position.set(0, 12, 0);
+        scene.add(hemiLight);
+
+        const mainDirLight = new THREE.DirectionalLight(0xFFF6EB, 1.15);
+        mainDirLight.position.set(6, 14, 8);
+        mainDirLight.castShadow = true;
+        mainDirLight.shadow.mapSize.width = 2048;
+        mainDirLight.shadow.mapSize.height = 2048;
+        mainDirLight.shadow.camera.near = 1;
+        mainDirLight.shadow.camera.far = 35;
+        const d = 14;
+        mainDirLight.shadow.camera.left = -d;
+        mainDirLight.shadow.camera.right = d;
+        mainDirLight.shadow.camera.top = d;
+        mainDirLight.shadow.camera.bottom = -d;
+        mainDirLight.shadow.bias = -0.0005;
+        scene.add(mainDirLight);
+
+        // ============================================================
+        // 4. ARQUITECTURA DEL MUSEO (Smooth Low Poly / Claymorphism)
+        // ============================================================
+        const museumGroup = new THREE.Group();
+        scene.add(museumGroup);
+
+        // Materiales compartidos suaves (mate / semi-mate)
+        const wallMat = new THREE.MeshStandardMaterial({ color: PALETTE.walls, roughness: 0.88, metalness: 0.02 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: PALETTE.trim, roughness: 0.55, metalness: 0.12 });
+        const deepNavyMat = new THREE.MeshStandardMaterial({ color: PALETTE.deepNavy, roughness: 0.45, metalness: 0.18 });
+        const pedestalMat = new THREE.MeshStandardMaterial({ color: PALETTE.pedestal, roughness: 0.65, metalness: 0.04 });
+        const floorLightMat = new THREE.MeshStandardMaterial({ color: PALETTE.floorLight, roughness: 0.5, metalness: 0.06 });
+        const floorDarkMat = new THREE.MeshStandardMaterial({ color: PALETTE.floorDark, roughness: 0.45, metalness: 0.15 });
+        const skylightMat = new THREE.MeshBasicMaterial({ color: PALETTE.glow });
+
+        // Suelo principal (objetivo válido para teletransporte)
+        const floorGeo = new THREE.CylinderGeometry(13.5, 13.5, 0.2, 48);
+        const floorMesh = new THREE.Mesh(floorGeo, floorLightMat);
+        floorMesh.position.y = -0.1;
+        floorMesh.receiveShadow = true;
+        floorMesh.name = 'museum_floor';
+        museumGroup.add(floorMesh);
+
+        // Anillos oscuros decorativos en el suelo
+        const outerRingGeo = new THREE.RingGeometry(9.6, 10.2, 64);
+        const outerRing = new THREE.Mesh(outerRingGeo, floorDarkMat);
+        outerRing.rotation.x = -Math.PI / 2;
+        outerRing.position.y = 0.004;
+        museumGroup.add(outerRing);
+
+        const innerRingGeo = new THREE.RingGeometry(2.6, 2.85, 64);
+        const innerRing = new THREE.Mesh(innerRingGeo, floorDarkMat);
+        innerRing.rotation.x = -Math.PI / 2;
+        innerRing.position.y = 0.004;
+        museumGroup.add(innerRing);
+
+        // Muros circulares tipo rotonda moderna
+        const wallHeight = 7.2;
+        const rotundaGeo = new THREE.CylinderGeometry(13.4, 13.4, wallHeight, 32, 1, true);
+        const rotundaWalls = new THREE.Mesh(rotundaGeo, wallMat);
+        rotundaWalls.material = wallMat.clone();
+        rotundaWalls.material.side = THREE.BackSide;
+        rotundaWalls.position.y = wallHeight / 2;
+        rotundaWalls.receiveShadow = true;
+        museumGroup.add(rotundaWalls);
+
+        // Zócalo azul marino inferior
+        const baseboardGeo = new THREE.CylinderGeometry(13.28, 13.28, 0.45, 32, 1, true);
+        const baseboardMat = deepNavyMat.clone();
+        baseboardMat.side = THREE.BackSide;
+        const baseboard = new THREE.Mesh(baseboardGeo, baseboardMat);
+        baseboard.position.y = 0.225;
+        museumGroup.add(baseboard);
+
+        // Techo con claraboya central luminosa
+        const ceilingGeo = new THREE.RingGeometry(4.2, 13.6, 48);
+        const ceiling = new THREE.Mesh(ceilingGeo, wallMat);
+        ceiling.rotation.x = Math.PI / 2;
+        ceiling.position.y = wallHeight;
+        museumGroup.add(ceiling);
+
+        // Cúpula / Claraboya celeste
+        const skylightDisc = new THREE.Mesh(new THREE.CircleGeometry(4.2, 48), skylightMat);
+        skylightDisc.rotation.x = Math.PI / 2;
+        skylightDisc.position.y = wallHeight + 0.02;
+        museumGroup.add(skylightDisc);
+
+        const skylightRim = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.22, 16, 48), deepNavyMat);
+        skylightRim.rotation.x = Math.PI / 2;
+        skylightRim.position.y = wallHeight - 0.05;
+        museumGroup.add(skylightRim);
+
+        // Columnas suaves redondeadas y arcos
+        const numColumns = 8;
+        for (let i = 0; i < numColumns; i++) {
+            const angle = (i / numColumns) * Math.PI * 2 + Math.PI / 8;
+            const r = 11.4;
+            const colGroup = new THREE.Group();
+            colGroup.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+
+            // Base redondeada
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 0.4, 20), trimMat);
+            base.position.y = 0.2;
+            base.castShadow = true;
+            base.receiveShadow = true;
+            colGroup.add(base);
+
+            // Fuste suave
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, wallHeight - 0.8, 20), pedestalMat);
+            shaft.position.y = wallHeight / 2;
+            shaft.castShadow = true;
+            shaft.receiveShadow = true;
+            colGroup.add(shaft);
+
+            // Capitel
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.4, 0.4, 20), deepNavyMat);
+            cap.position.y = wallHeight - 0.2;
+            colGroup.add(cap);
+
+            museumGroup.add(colGroup);
+        }
+
+        // Bancas modernas estilo Claymorphism
+        function createBench(x, z, rotY) {
+            const bench = new THREE.Group();
+            bench.position.set(x, 0, z);
+            bench.rotation.y = rotY;
+
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 0.65), pedestalMat);
+            seat.position.y = 0.48;
+            seat.castShadow = true;
+            seat.receiveShadow = true;
+            bench.add(seat);
+
+            const cushion = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.08, 0.56), trimMat);
+            cushion.position.y = 0.58;
+            cushion.castShadow = true;
+            bench.add(cushion);
+
+            const legGeo = new THREE.CylinderGeometry(0.08, 0.1, 0.46, 16);
+            [[-0.8, -0.18], [0.8, -0.18], [-0.8, 0.18], [0.8, 0.18]].forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(legGeo, deepNavyMat);
+                leg.position.set(lx, 0.23, lz);
+                leg.castShadow = true;
+                bench.add(leg);
+            });
+
+            museumGroup.add(bench);
+        }
+        createBench(0, -1.8, 0);
+        createBench(0, 1.8, 0);
+
+        // ============================================================
+        // 5. UTILIDAD: ETIQUETAS 3D HOLOGRÁFICAS (CanvasTexture)
+        // ============================================================
+        function createLabelTexture(title, description, highlighted = false) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 192;
+            const ctx = canvas.getContext('2d');
+
+            // Fondo redondeado estilo tarjeta translúcida
+            ctx.fillStyle = highlighted ? 'rgba(9, 60, 95, 0.94)' : 'rgba(9, 60, 95, 0.78)';
+            ctx.strokeStyle = highlighted ? '#B0D8FF' : 'rgba(176, 216, 255, 0.45)';
+            ctx.lineWidth = highlighted ? 6 : 3;
+
+            const r = 28;
+            ctx.beginPath();
+            ctx.roundRect(8, 8, canvas.width - 16, canvas.height - 16, r);
+            ctx.fill();
+            ctx.stroke();
+
+            // Título
+            ctx.fillStyle = '#B0D8FF';
+            ctx.font = '700 30px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(title, canvas.width / 2, 68);
+
+            // Descripción (wrap simple)
+            ctx.fillStyle = '#EEF6FC';
+            ctx.font = '400 21px Inter, sans-serif';
+            const words = description.split(' ');
+            let line = '';
+            let y = 112;
+            for (let n = 0; n < words.length; n++) {
+                const testLine = line + words[n] + ' ';
+                if (ctx.measureText(testLine).width > 430 && n > 0) {
+                    ctx.fillText(line.trim(), canvas.width / 2, y);
+                    line = words[n] + ' ';
+                    y += 30;
+                } else {
+                    line = testLine;
+                }
+            }
+            ctx.fillText(line.trim(), canvas.width / 2, y);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        // ============================================================
+        // 6. LAS 4 OBRAS DE ARTE Y PEDESTALES INTERACTIVOS
+        // ============================================================
+        const exhibits = [];
+        const interactiveMeshes = [];
+
+        function createPedestalWithExhibit({ title, desc, pos, buildModel }) {
+            const group = new THREE.Group();
+            group.position.set(pos.x, 0, pos.z);
+            scene.add(group);
+
+            // Base luminosa en el suelo
+            const glowRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.95, 1.08, 36),
+                new THREE.MeshBasicMaterial({ color: PALETTE.glow, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+            );
+            glowRing.rotation.x = -Math.PI / 2;
+            glowRing.position.y = 0.01;
+            group.add(glowRing);
+
+            // Pedestal suave redondeado
+            const pedBase = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.9, 0.18, 28), deepNavyMat);
+            pedBase.position.y = 0.09;
+            pedBase.castShadow = true;
+            pedBase.receiveShadow = true;
+            group.add(pedBase);
+
+            const pedBody = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 1.05, 28), pedestalMat);
+            pedBody.position.y = 0.7;
+            pedBody.castShadow = true;
+            pedBody.receiveShadow = true;
+            group.add(pedBody);
+
+            const pedTop = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.72, 0.12, 28), trimMat);
+            pedTop.position.y = 1.26;
+            pedTop.castShadow = true;
+            pedTop.receiveShadow = true;
+            group.add(pedTop);
+
+            // Foco cálido de galería sobre cada pieza
+            const spot = new THREE.SpotLight(0xFFF3DE, 3.2, 8, Math.PI / 5, 0.65, 1.4);
+            spot.position.set(pos.x, 5.2, pos.z);
+            spot.target.position.set(pos.x, 1.6, pos.z);
+            scene.add(spot);
+            scene.add(spot.target);
+
+            // Modelo de la obra
+            const modelGroup = buildModel();
+            modelGroup.position.y = 1.95;
+            group.add(modelGroup);
+
+            // Etiqueta flotante mirando hacia el centro del museo
+            const labelTex = createLabelTexture(title, desc, false);
+            const labelHighlightTex = createLabelTexture(title, desc, true);
+            const labelMat = new THREE.MeshBasicMaterial({ map: labelTex, transparent: true });
+            const labelMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.58), labelMat);
+            labelMesh.position.set(0, 1.05, 0.88);
+            labelMesh.rotation.x = -0.25;
+            group.lookAt(0, 0, 0);
+            group.add(labelMesh);
+
+            // Caja invisible para facilitar el raycast / pellizco
+            const hitBox = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.85, 0.85, 1.5, 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitBox.position.y = 1.95;
+            group.add(hitBox);
+
+            const exhibitData = {
+                title,
+                desc,
+                group,
+                modelGroup,
+                glowRing,
+                labelMat,
+                labelTex,
+                labelHighlightTex,
+                baseY: 1.95,
+                phase: Math.random() * Math.PI * 2,
+                activeTimer: 0,
+                hitBox
+            };
+
+            hitBox.userData.exhibit = exhibitData;
+            interactiveMeshes.push(hitBox);
+            exhibits.push(exhibitData);
+        }
+
+        // Pieza 1: Máscara / Reliquia de Jade Estilizada
+        createPedestalWithExhibit({
+            title: 'Reliquia de Jade',
+            desc: 'Máscara ceremonial low poly suavizada con acentos minerales.',
+            pos: { x: -5.2, z: -2.8 },
+            buildModel: () => {
+                const g = new THREE.Group();
+                const jadeMat = new THREE.MeshStandardMaterial({ color: PALETTE.jade, roughness: 0.28, metalness: 0.15 });
+                const accentMat = new THREE.MeshStandardMaterial({ color: PALETTE.jadeAccent, roughness: 0.2, metalness: 0.3, emissive: 0x164E3E, emissiveIntensity: 0.4 });
+
+                const face = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 1), jadeMat);
+                face.scale.set(0.82, 1.15, 0.48);
+                face.castShadow = true;
+                g.add(face);
+
+                const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.18, 6), accentMat);
+                crown.position.y = 0.5;
+                g.add(crown);
+
+                const eyeGeo = new THREE.SphereGeometry(0.075, 12, 12);
+                const eyeL = new THREE.Mesh(eyeGeo, accentMat);
+                eyeL.position.set(-0.14, 0.08, 0.18);
+                const eyeR = eyeL.clone();
+                eyeR.position.x = 0.14;
+                g.add(eyeL, eyeR);
+
+                const nose = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), jadeMat);
+                nose.position.set(0, -0.04, 0.22);
+                g.add(nose);
+
+                return g;
+            }
+        });
+
+        // Pieza 2: Ánfora de Cerámica Geométrica
+        createPedestalWithExhibit({
+            title: 'Ánfora Geométrica',
+            desc: 'Vasija de terracota estilizada con acabado mate y anillos suaves.',
+            pos: { x: -1.8, z: -5.5 },
+            buildModel: () => {
+                const g = new THREE.Group();
+                const clayMat = new THREE.MeshStandardMaterial({ color: PALETTE.ceramic, roughness: 0.72, metalness: 0.05 });
+                const bandMat = new THREE.MeshStandardMaterial({ color: PALETTE.ceramicBand, roughness: 0.6 });
+
+                const pts = [
+                    new THREE.Vector2(0.0, -0.45),
+                    new THREE.Vector2(0.18, -0.45),
+                    new THREE.Vector2(0.38, -0.1),
+                    new THREE.Vector2(0.34, 0.18),
+                    new THREE.Vector2(0.16, 0.35),
+                    new THREE.Vector2(0.22, 0.48),
+                    new THREE.Vector2(0.16, 0.48)
+                ];
+                const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), clayMat);
+                body.castShadow = true;
+                g.add(body);
+
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(0.365, 0.032, 12, 24), bandMat);
+                ring.rotation.x = Math.PI / 2;
+                ring.position.y = 0.04;
+                g.add(ring);
+
+                return g;
+            }
+        });
+
+        // Pieza 3: Diorama de Pirámide / Templo Low Poly
+        createPedestalWithExhibit({
+            title: 'Templo Escalonado',
+            desc: 'Maqueta arquitectónica minimalista inspirada en pirámides clásicas.',
+            pos: { x: 1.8, z: -5.5 },
+            buildModel: () => {
+                const g = new THREE.Group();
+                const stoneMat = new THREE.MeshStandardMaterial({ color: PALETTE.temple, roughness: 0.8, metalness: 0.04 });
+                const capMat = new THREE.MeshStandardMaterial({ color: PALETTE.deepNavy, roughness: 0.45, metalness: 0.2 });
+
+                const tiers = [
+                    { w: 0.88, h: 0.18, y: -0.34 },
+                    { w: 0.66, h: 0.18, y: -0.16 },
+                    { w: 0.46, h: 0.18, y: 0.02 },
+                    { w: 0.26, h: 0.16, y: 0.19 }
+                ];
+                tiers.forEach(t => {
+                    const box = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.h, t.w), stoneMat);
+                    box.position.y = t.y;
+                    box.castShadow = true;
+                    g.add(box);
+                });
+
+                const sanctuary = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), capMat);
+                sanctuary.position.y = 0.35;
+                g.add(sanctuary);
+
+                return g;
+            }
+        });
+
+        // Pieza 4: Cristal Holográfico Flotante
+        createPedestalWithExhibit({
+            title: 'Cristal Holográfico',
+            desc: 'Escultura contemporánea luminiscente en suspensión magnética.',
+            pos: { x: 5.2, z: -2.8 },
+            buildModel: () => {
+                const g = new THREE.Group();
+                const crystalMat = new THREE.MeshStandardMaterial({
+                    color: PALETTE.crystal,
+                    emissive: 0x1A6FA8,
+                    emissiveIntensity: 0.65,
+                    roughness: 0.15,
+                    metalness: 0.35,
+                    transparent: true,
+                    opacity: 0.9
+                });
+
+                const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), crystalMat);
+                core.scale.set(0.85, 1.35, 0.85);
+                core.castShadow = true;
+                g.add(core);
+
+                const orbitRing = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.52, 0.022, 12, 36),
+                    new THREE.MeshBasicMaterial({ color: PALETTE.glow })
+                );
+                orbitRing.rotation.x = Math.PI / 2.4;
+                g.add(orbitRing);
+
+                return g;
+            }
+        });
+
+        // ============================================================
+        // 7. WEBXR HAND INPUT MODULE (Meta Quest 3) + CONTROLADORES
+        // ============================================================
+        const handModelFactory = new XRHandModelFactory();
+
+        // Mano izquierda y derecha
+        const handLeft = renderer.xr.getHand(0);
+        const handRight = renderer.xr.getHand(1);
+        handLeft.add(handModelFactory.createHandModel(handLeft, 'mesh'));
+        handRight.add(handModelFactory.createHandModel(handRight, 'mesh'));
+        playerRig.add(handLeft);
+        playerRig.add(handRight);
+
+        // Controladores estándar como respaldo
+        const controllerLeft = renderer.xr.getController(0);
+        const controllerRight = renderer.xr.getController(1);
+        playerRig.add(controllerLeft);
+        playerRig.add(controllerRight);
+
+        // Línea de puntero para controlador / mano derecha
+        const rayMat = new THREE.LineBasicMaterial({ color: PALETTE.glow, transparent: true, opacity: 0.75 });
+        const rayGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(0, 0, -6)
+        ]);
+        const rightPointerLine = new THREE.Line(rayGeo, rayMat);
+        controllerRight.add(rightPointerLine);
+
+        // Retícula de teletransporte en el suelo
+        const teleportMarker = new THREE.Group();
+        const markerRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.28, 0.36, 32),
+            new THREE.MeshBasicMaterial({ color: PALETTE.glow, side: THREE.DoubleSide })
+        );
+        markerRing.rotation.x = -Math.PI / 2;
+        const markerDot = new THREE.Mesh(
+            new THREE.CircleGeometry(0.1, 24),
+            new THREE.MeshBasicMaterial({ color: 0xFFFFFF, side: THREE.DoubleSide })
+        );
+        markerDot.rotation.x = -Math.PI / 2;
+        teleportMarker.add(markerRing, markerDot);
+        teleportMarker.position.y = 0.025;
+        teleportMarker.visible = false;
+        scene.add(teleportMarker);
+
+        // Arco suave de teletransporte
+        const arcPoints = [];
+        for (let i = 0; i < 20; i++) arcPoints.push(new THREE.Vector3());
+        const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPoints);
+        const teleportArc = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: PALETTE.glow, transparent: true, opacity: 0.85 }));
+        teleportArc.visible = false;
+        scene.add(teleportArc);
+
+        const xrRaycaster = new THREE.Raycaster();
+        const tempMatrix = new THREE.Matrix4();
+        let validTeleportTarget = null;
+        let wasPinchingRight = false;
+        let wasPinchingLeft = false;
+
+        // Función para detectar gesto de pellizco (pinch) usando XRHand joints
+        function isHandPinching(hand) {
+            const thumbTip = hand.joints?.['thumb-tip'];
+            const indexTip = hand.joints?.['index-finger-tip'];
+            if (!thumbTip || !indexTip) return false;
+            return thumbTip.position.distanceTo(indexTip.position) < 0.024;
+        }
+
+        // Ejecutar teletransporte suave o interacción con obra
+        function triggerRightAction() {
+            // Primero verificar si apuntamos a una obra
+            tempMatrix.identity().extractRotation(controllerRight.matrixWorld);
+            xrRaycaster.ray.origin.setFromMatrixPosition(controllerRight.matrixWorld);
+            xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+
+            const hits = xrRaycaster.intersectObjects(interactiveMeshes, false);
+            if (hits.length > 0) {
+                activateExhibit(hits[0].object.userData.exhibit);
+                return;
+            }
+
+            // Si apuntamos al suelo válido, teletransportar el playerRig
+            if (validTeleportTarget) {
+                playerRig.position.x = validTeleportTarget.x;
+                playerRig.position.z = validTeleportTarget.z;
+            }
+        }
+
+        controllerRight.addEventListener('selectstart', triggerRightAction);
+        controllerRight.addEventListener('pinchstart', triggerRightAction);
+
+        // ============================================================
+        // 8. INTERACCIÓN CON OBRAS (Común para VR y Escritorio)
+        // ============================================================
+        const exhibitCard = document.getElementById('exhibit-card');
+        const cardTitle = document.getElementById('card-title');
+        const cardDesc = document.getElementById('card-desc');
+        document.getElementById('close-card').addEventListener('click', () => {
+            exhibitCard.classList.remove('visible');
+        });
+
+        function activateExhibit(exhibit) {
+            exhibit.activeTimer = 4.5; // Segundos resaltado
+            exhibit.labelMat.map = exhibit.labelHighlightTex;
+            exhibit.labelMat.needsUpdate = true;
+
+            // Mostrar tarjeta en vista de escritorio
+            if (!renderer.xr.isPresenting) {
+                cardTitle.textContent = exhibit.title;
+                cardDesc.textContent = exhibit.desc;
+                exhibitCard.classList.add('visible');
+            }
+        }
+
+        // ============================================================
+        // 9. CONTROLES DE ESCRITORIO (Ratón + WASD / Flechas)
+        // ============================================================
+        const keys = {};
+        let isDragging = false;
+        let lastX = 0, lastY = 0;
+        let yaw = 0, pitch = 0;
+        const desktopRaycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+
+        window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            if (renderer.xr.isPresenting) return;
+            isDragging = true;
+            lastX = e.clientX;
+            lastY = e.clientY;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!isDragging || renderer.xr.isPresenting) return;
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            yaw -= dx * 0.0045;
+            pitch = Math.max(-0.85, Math.min(0.85, pitch - dy * 0.0045));
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw;
+            camera.rotation.x = pitch;
+        });
+
+        window.addEventListener('pointerup', () => { isDragging = false; });
+
+        // Clic para inspeccionar obras en escritorio
+        renderer.domElement.addEventListener('click', (e) => {
+            if (renderer.xr.isPresenting) return;
+            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            desktopRaycaster.setFromCamera(pointer, camera);
+            const hits = desktopRaycaster.intersectObjects(interactiveMeshes, false);
+            if (hits.length > 0) {
+                activateExhibit(hits[0].object.userData.exhibit);
+            }
+        });
+
+        // Redimensionamiento responsivo
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ============================================================
+        // 10. BUCLE DE ANIMACIÓN Y LÓGICA XR
+        // ============================================================
+        const clock = new THREE.Clock();
+
+        function updateXRPointerAndPinch() {
+            if (!renderer.xr.isPresenting) {
+                teleportMarker.visible = false;
+                teleportArc.visible = false;
+                return;
+            }
+
+            // Detectar pellizco por distancia de articulaciones de mano (Meta Quest 3)
+            const pinchingRight = isHandPinching(handRight);
+            if (pinchingRight && !wasPinchingRight) {
+                triggerRightAction();
+            }
+            wasPinchingRight = pinchingRight;
+
+            const pinchingLeft = isHandPinching(handLeft);
+            if (pinchingLeft && !wasPinchingLeft) {
+                // Pellizco con mano izquierda también puede inspeccionar obras cercanas
+                const leftPos = handLeft.joints?.['index-finger-tip']?.position || handLeft.position;
+                exhibits.forEach(ex => {
+                    const exWorld = new THREE.Vector3();
+                    ex.modelGroup.getWorldPosition(exWorld);
+                    if (exWorld.distanceTo(leftPos) < 1.6) {
+                        activateExhibit(ex);
+                    }
+                });
+            }
+            wasPinchingLeft = pinchingLeft;
+
+            // Actualizar raycast hacia el suelo para mostrar retícula de teletransporte
+            tempMatrix.identity().extractRotation(controllerRight.matrixWorld);
+            const origin = new THREE.Vector3().setFromMatrixPosition(controllerRight.matrixWorld);
+            const direction = new THREE.Vector3(0, 0, -1).applyMatrix4(tempMatrix);
+
+            xrRaycaster.ray.origin.copy(origin);
+            xrRaycaster.ray.direction.copy(direction);
+
+            const floorHits = xrRaycaster.intersectObject(floorMesh, false);
+            if (floorHits.length > 0 && floorHits[0].point.length() < 11.2) {
+                const pt = floorHits[0].point;
+                validTeleportTarget = pt;
+                teleportMarker.position.set(pt.x, 0.025, pt.z);
+                teleportMarker.visible = true;
+
+                // Actualizar arco parabólico
+                const posAttr = teleportArc.geometry.attributes.position;
+                for (let i = 0; i < 20; i++) {
+                    const t = i / 19;
+                    const x = THREE.MathUtils.lerp(origin.x, pt.x, t);
+                    const z = THREE.MathUtils.lerp(origin.z, pt.z, t);
+                    const y = THREE.MathUtils.lerp(origin.y, pt.y, t) + Math.sin(t * Math.PI) * 0.45;
+                    posAttr.setXYZ(i, x, y, z);
+                }
+                posAttr.needsUpdate = true;
+                teleportArc.visible = true;
+            } else {
+                validTeleportTarget = null;
+                teleportMarker.visible = false;
+                teleportArc.visible = false;
+            }
+        }
+
+        function animate() {
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            // Movimiento con teclado en escritorio
+            if (!renderer.xr.isPresenting) {
+                const speed = 3.6 * dt;
+                const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+                const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+                if (keys['KeyW'] || keys['ArrowUp']) playerRig.position.addScaledVector(forward, speed);
+                if (keys['KeyS'] || keys['ArrowDown']) playerRig.position.addScaledVector(forward, -speed);
+                if (keys['KeyA'] || keys['ArrowLeft']) playerRig.position.addScaledVector(right, -speed);
+                if (keys['KeyD'] || keys['ArrowRight']) playerRig.position.addScaledVector(right, speed);
+
+                // Mantener dentro de la rotonda del museo
+                const dist = Math.hypot(playerRig.position.x, playerRig.position.z);
+                if (dist > 10.6) {
+                    playerRig.position.x = (playerRig.position.x / dist) * 10.6;
+                    playerRig.position.z = (playerRig.position.z / dist) * 10.6;
+                }
+            }
+
+            // Animar las 4 obras de arte
+            exhibits.forEach(ex => {
+                const isActive = ex.activeTimer > 0;
+                const rotSpeed = isActive ? 2.1 : 0.42;
+                ex.modelGroup.rotation.y += rotSpeed * dt;
+                ex.modelGroup.position.y = ex.baseY + Math.sin(elapsed * 1.4 + ex.phase) * 0.075;
+
+                // Brillo del anillo en el suelo
+                ex.glowRing.material.opacity = isActive
+                    ? 0.95
+                    : 0.48 + Math.sin(elapsed * 2 + ex.phase) * 0.16;
+
+                if (isActive) {
+                    ex.activeTimer -= dt;
+                    if (ex.activeTimer <= 0) {
+                        ex.labelMat.map = ex.labelTex;
+                        ex.labelMat.needsUpdate = true;
+                    }
+                }
+            });
+
+            updateXRPointerAndPinch();
+            renderer.render(scene, camera);
+        }
+
+        renderer.setAnimationLoop(animate);
+    </script>
+</body>
+</html>
