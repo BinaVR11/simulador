@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El Salvador VR: recorrido turístico</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;overflow:hidden;font-family:'Bricolage Grotesque',system-ui,sans-serif}
+#ui{position:fixed;left:16px;top:16px;max-width:320px;padding:18px;background:#0f47af;color:#fff;border-radius:6px 24px 6px 6px}
+h1{margin:0 0 8px;font-size:30px;line-height:1}
+p{margin:6px 0;font-size:14px;line-height:1.45}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="ui"><h1>El Salvador en 3D</h1>
+<p><b>Quest 3:</b> deja los mandos. Pon las dos manos abiertas al frente para avanzar hacia donde miras. Junta pulgar e índice para agarrar objetos, tela o elegir un destino.</p>
+<p><b>PC:</b> WASD, arrastra para mirar, clic para agarrar, teclas 1 a 6 para viajar.</p></div>
+<script type="module">
+import * as THREE from 'three';
+import {VRButton} from 'three/addons/webxr/VRButton.js';
+import {XRHandModelFactory} from 'three/addons/webxr/XRHandModelFactory.js';
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), {clamp,lerp,smoothstep}=THREE.MathUtils;
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.xr.enabled=true;
+document.body.append(renderer.domElement,VRButton.createButton(renderer,{optionalFeatures:['hand-tracking']}));
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,900), rig=new THREE.Group();
+camera.position.y=1.6; camera.rotation.order='YXZ'; rig.add(camera); scene.add(rig);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+// Cielo procedural, también usado como entorno PBR
+const sky=new THREE.Mesh(new THREE.SphereGeometry(500,24,12),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,
+ vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'varying vec3 p;void main(){float h=max(normalize(p).y,0.);gl_FragColor=vec4(mix(vec3(.85,.78,.66),vec3(.12,.38,.75),pow(h,.55)),1.);}'}));
+const envScene=new THREE.Scene(); envScene.add(sky.clone());
+scene.environment=new THREE.PMREMGenerator(renderer).fromScene(envScene,0,1,1000).texture;
+scene.add(sky,new THREE.HemisphereLight(0xcfe4ff,0x5a4a2a,.7));
+const sun=new THREE.DirectionalLight(0xffe2b8,2.2); sun.position.set(60,90,30); scene.add(sun);
+scene.fog=new THREE.Fog(0xd5cbb5,90,420);
+
+// Materiales PBR con grano procedural
+const cv=document.createElement('canvas'); cv.width=cv.height=128;
+const cx=cv.getContext('2d');
+for(let i=0;i<128;i+=2)for(let j=0;j<128;j+=2){const g=170+Math.random()*85|0;cx.fillStyle=`rgb(${g},${g},${g})`;cx.fillRect(i,j,2,2)}
+const grain=new THREE.CanvasTexture(cv); grain.wrapS=grain.wrapT=THREE.RepeatWrapping; grain.repeat.set(4,4);
+const mats={};
+const mat=(c,r=.8,m=0)=>mats[c+'_'+r+'_'+m]??=new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,roughnessMap:grain,bumpMap:grain,bumpScale:.4});
+function mesh(geo,c,x,y,z,parent=scene,r,m){const o=new THREE.Mesh(geo,mat(c,r,m));o.position.set(x,y,z);parent.add(o);return o}
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d), cyl=(a,b,h,s=10)=>new THREE.CylinderGeometry(a,b,h,s), ball=(r,d=1)=>new THREE.SphereGeometry(r,8+d*4,6+d*3), cone=(r,h,s=10)=>new THREE.ConeGeometry(r,h,s);
+
+const sites=[
+ {n:'Centro Histórico y BINAES',x:0,z:0,y:2},
+ {n:'Puerta del Diablo',x:35,z:65,y:6},
+ {n:'Sunset Park',x:75,z:-30,y:3},
+ {n:'La Libertad, Surf City',x:-20,z:138,y:.4,yaw:Math.PI},
+ {n:'Lago de Coatepeque',x:-95,z:5,y:5},
+ {n:'Ruinas de Tazumal',x:-125,z:-75,y:4}];
+
+// Terreno procedural
+const hash=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s)};
+function noise(x,z){const i=Math.floor(x),j=Math.floor(z),u=smoothstep(x-i,0,1),v=smoothstep(z-j,0,1);
+ return lerp(lerp(hash(i,j),hash(i+1,j),u),lerp(hash(i,j+1),hash(i+1,j+1),u),v)}
+function height(x,z){
+ let h=noise(x/45,z/45)*14+noise(x/14,z/14)*3-3;
+ h+=Math.max(0,1-Math.hypot(x+105,z+55)/55)*38; // volcán de Santa Ana
+ for(const s of sites)h=lerp(s.y,h,smoothstep(Math.hypot(x-s.x,z-s.z),18,36));
+ h=lerp(-3,h,smoothstep(Math.hypot(x+95,z+27),16,25)); // cuenca del lago
+ return lerp(h,-3,smoothstep(z,142,165));
+}
+let g=new THREE.PlaneGeometry(440,440,150,150); g.rotateX(-Math.PI/2);
+const P=g.attributes.position, col=[], c=new THREE.Color();
+for(let i=0;i<P.count;i++){const x=P.getX(i),z=P.getZ(i),h=height(x,z);P.setY(i,h);
+ c.set(z>135&&h<2?0xe0c58a:h>22?0x6e5a48:h>11?0x4f7a38:0x6f9e43).offsetHSL(0,0,(noise(x/5,z/5)-.5)*.09);col.push(c.r,c.g,c.b)}
+g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.computeVertexNormals();
+scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,roughnessMap:grain})));
+const water=(geo,x,y,z)=>{const o=mesh(geo,0x1f8fb5,x,y,z,scene,.12,.3);o.rotation.x=-Math.PI/2;return o};
+water(new THREE.PlaneGeometry(900,400),0,-1,345); water(new THREE.CircleGeometry(24,32),-95,.8,-27);
+
+// Vegetación instanciada
+const trunk=new THREE.InstancedMesh(cyl(.2,.3,2.4,6),mat(0x6b4a2b),500), crown=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.5,1),mat(0x3f7d3a),500), d=new THREE.Object3D();
+let n=0;
+for(let i=0;n<500&&i<4000;i++){const x=hash(i,1)*380-190,z=hash(i,2)*310-170,h=height(x,z);
+ if(h<1||sites.some(s=>Math.hypot(x-s.x,z-s.z)<22))continue;
+ const k=.7+hash(i,3)*.8; d.scale.setScalar(k);
+ d.position.set(x,h+1.2*k,z);d.updateMatrix();trunk.setMatrixAt(n,d.matrix);
+ d.position.y=h+3*k;d.updateMatrix();crown.setMatrixAt(n++,d.matrix)}
+trunk.count=crown.count=n; scene.add(trunk,crown);
+
+function label(text,x,y,z,w=8,parent=scene){
+ const k=document.createElement('canvas');k.width=640;k.height=96;const q=k.getContext('2d');
+ q.fillStyle='#0f47af';q.roundRect(0,0,640,96,24);q.fill();q.fillStyle='#fff';q.textAlign='center';q.textBaseline='middle';
+ q.font='800 44px "Bricolage Grotesque",sans-serif';q.fillText(text,320,50,610);
+ const t=new THREE.CanvasTexture(k);t.colorSpace=THREE.SRGBColorSpace;
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t}));s.position.set(x,y,z);s.scale.set(w,w*.15,1);parent.add(s)}
+const groups=sites.map(s=>{const G=new THREE.Group();G.position.set(s.x,s.y,s.z);G.rotation.y=s.yaw||0;scene.add(G);label(s.n,0,13,0,10,G);
+ mesh(cyl(17,17,.2,32),s.y<1?0xe0c58a:0xb9ad98,0,-.08,0,G);return G});
+
+// 1. Catedral, BINAES y quiosco
+let G=groups[0];
+mesh(box(9,6,4),0xf2ead8,-6,3,-6,G);
+for(const x of[-10,-2]){mesh(box(2,10,2),0xf2ead8,x,5,-4.5,G);mesh(ball(1.1),0xd9a520,x,10,-4.5,G,.3,.8)}
+mesh(ball(2.4,2),0x2b62b8,-6,6.4,-6.5,G,.35,.4);
+mesh(box(8,8,5),0xdfe6ee,8,4,-6,G,.4,.3);
+for(let y=1;y<8;y+=1.5)mesh(box(8.1,.8,5.1),0x2a5d86,8,y,-6,G,.08,.9);
+mesh(cone(2.5,1.4,8),0x8c3b2a,0,3.4,-1,G);mesh(cyl(2,2,.5,8),0xcfc3a8,0,.25,-1,G);
+for(let a=0;a<8;a++)mesh(cyl(.08,.08,2.4,6),0x333333,Math.cos(a*.785)*1.8,1.6,-1+Math.sin(a*.785)*1.8,G,.4,.8);
+
+// 2. Peñones de la Puerta del Diablo
+function rock(r,x,y,z,sy,parent){const q=new THREE.IcosahedronGeometry(r,3),p=q.attributes.position,v=V();
+ for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);v.multiplyScalar(.75+noise(v.x*.6+v.y*.4,v.z*.6-v.y*.3)*.5);p.setXYZ(i,v.x,v.y*sy,v.z)}
+ q.computeVertexNormals();mesh(q,0x7d6f62,x,y,z,parent)}
+rock(5,-7,6,-6,1.8,groups[1]);rock(4.5,7,5,-7,1.6,groups[1]);rock(2,0,0,-13,1,groups[1]);
+
+// 3. Rueda de la fortuna
+const wheel=new THREE.Group();wheel.position.set(0,8,-8);groups[2].add(wheel);
+mesh(new THREE.TorusGeometry(6,.18,8,40),0xd93a4a,0,0,0,wheel,.35,.6);
+const cabins=[];
+for(let i=0;i<8;i++){const a=i*Math.PI/4;mesh(box(.1,6,.1),0xdddddd,Math.sin(a)*3,Math.cos(a)*3,0,wheel).rotation.z=-a;
+ cabins.push(mesh(box(1,1,1),[0xf4b400,0x0f47af][i%2],Math.sin(a)*6,Math.cos(a)*6,0,wheel))}
+for(const x of[-2,2])mesh(box(.4,8.6,.4),0xeeeeee,x,4,-8,groups[2]).rotation.z=x*.12;
+
+// 4. Muelle y ranchos
+G=groups[3];
+mesh(box(3,.3,30),0x8a6038,8,1,-16,G);for(let z=-3;z>-31;z-=4)for(const x of[6.8,9.2])mesh(cyl(.2,.2,4,6),0x5d3f24,x,-.8,z,G);
+for(const x of[-9,-4]){mesh(cyl(.15,.15,3),0x6b4a2b,x,1.5,-6,G);mesh(cone(2.4,1.4),0xc9a45c,x,3.5,-6,G)}
+
+// 5. Mirador del lago
+G=groups[4];
+mesh(box(10,.3,4),0x8a6038,0,.2,-12,G);for(let x=-5;x<=5;x+=2)mesh(cyl(.08,.08,1.1,6),0x5d3f24,x,.9,-14,G);
+mesh(box(10,.12,.12),0x5d3f24,0,1.45,-14,G);
+
+// 6. Pirámide escalonada
+G=groups[5];
+for(let i=0;i<5;i++)mesh(box(16-i*2.6,1.4,12-i*2),0xa99f8b,0,.7+i*1.4,-7,G);
+for(let i=0;i<14;i++)mesh(box(3,.5,.5),0x8d836f,0,.25+i*.5,-.8-i*.4,G);
+mesh(box(3,2,2.4),0xb5aa93,0,8,-7,G);
+
+// Objetos que se pueden agarrar
+const items=[];
+function item(i,dx,dz,geo,color,r=.6,m=0){const q=groups[i].localToWorld(V(dx,0,dz));
+ mesh(cyl(.25,.3,.9),0x8a6038,q.x,sites[i].y+.45,q.z);
+ const o=mesh(geo,color,q.x,sites[i].y+1.05,q.z,scene,r,m);o.userData={v:V(),held:false,sleep:true};items.push(o)}
+scene.updateMatrixWorld();
+item(0,-1,10,box(.25,.34,.07),0x8c2f39);item(0,1,10,cyl(.14,.14,.05,16),0xe8c887);
+item(1,0,10,new THREE.DodecahedronGeometry(.14),0x7d6f62);item(2,0,10,ball(.16),0xf4b400,.2,.3);
+item(3,-1,10,ball(.16),0x6b4a2b);item(3,1,10,ball(.55).scale(.45,1,.12),0x22b8a7,.2);
+item(4,0,10,cyl(.1,.07,.2,16),0xf5f5f0,.15);item(5,0,10,new THREE.OctahedronGeometry(.18,1),0x2e9e6b,.25,.4);
+
+// Tela simulada (Verlet)
+const cloths=[];
+function cloth(i,dx,dz,w,h,colorAt){
+ const W=16,H=11,o=groups[i].localToWorld(V(dx,0,dz)),right=V(1,0,0).applyQuaternion(groups[i].quaternion);
+ const geo=new THREE.PlaneGeometry(w,h,W-1,H-1),pts=[],cols=[],links=[];
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=o.clone().addScaledVector(right,x/(W-1)*w);p.y+=2.4-y/(H-1)*h;
+  pts.push({p,o:p.clone(),pin:x===0});c.set(colorAt(x/(W-1),y/(H-1)));cols.push(c.r,c.g,c.b);
+  const a=y*W+x,link=b=>links.push([a,b]);
+  if(x<W-1)link(a+1);if(y<H-1)link(a+W);if(x<W-1&&y<H-1){link(a+W+1)}if(x>0&&y<H-1)link(a+W-1)}
+ geo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+ const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.75,bumpMap:grain,bumpScale:.3}));
+ m.frustumCulled=false;scene.add(m);
+ mesh(cyl(.05,.05,o.y+2.5-sites[i].y,8),0xcccccc,o.x,(o.y+2.5+sites[i].y)/2,o.z,scene,.3,.9);
+ cloths.push({geo,pts,links:links.map(([a,b])=>[a,b,pts[a].p.distanceTo(pts[b].p)])})}
+cloth(0,3,8,2.4,1.5,(u,v)=>v>.33&&v<.67?0xffffff:0x0f47af);
+cloth(3,-4,8,2,1.4,(u,v)=>[0xd93a4a,0xf4b400,0x22b8a7][(v*8|0)%3]);
+function simulate(t,touch){for(const k of cloths){
+ if(k.pts[0].p.distanceTo(rig.position)>60)continue;
+ for(const q of k.pts){if(q.pin||q.grab)continue;const x=q.p.x,y=q.p.y,z=q.p.z;
+  q.p.x+=(x-q.o.x)*.98+Math.sin(t*1.7+y*3)*.0006+.0004;q.p.y+=(y-q.o.y)*.98-.0022;
+  q.p.z+=(z-q.o.z)*.98+Math.sin(t*2.3+x*4)*.0012;q.o.set(x,y,z)}
+ for(let n=0;n<5;n++)for(const[a,b,len]of k.links){const A=k.pts[a],B=k.pts[b],v=B.p.clone().sub(A.p),l=v.length()||1;
+  v.multiplyScalar((l-len)/l*.5);if(!A.pin&&!A.grab)A.p.add(v);if(!B.pin&&!B.grab)B.p.sub(v)}
+ for(const q of k.pts)for(const s of touch)if(!q.pin&&q.p.distanceTo(s)<.1)q.p.sub(s).setLength(.1).add(s);
+ const a=k.geo.attributes.position;k.pts.forEach((q,i)=>a.setXYZ(i,q.p.x,q.p.y,q.p.z));a.needsUpdate=true;k.geo.computeVertexNormals()}}
+
+// Menú de destinos
+const menu=new THREE.Group();scene.add(menu);
+const portals=sites.map((s,i)=>{const o=mesh(ball(.09),0xf4b400,-.85,1.75-i*.2,-1.1,menu,.2,.7);o.userData.site=i;label(s.n,.55,0,0,.9,o);return o});
+function travel(i){const s=sites[i],yaw=s.yaw||0;
+ rig.rotation.y=yaw;rig.position.set(s.x+Math.sin(yaw)*13,s.y,s.z+Math.cos(yaw)*13);
+ menu.position.copy(rig.position);menu.rotation.y=yaw}
+travel(0);
+
+// Agarrar y soltar
+function grab(point,reach){
+ const portal=portals.find(o=>o.getWorldPosition(V()).distanceTo(point)<reach);
+ if(portal){travel(portal.userData.site);return null}
+ const o=items.find(o=>!o.userData.held&&o.position.distanceTo(point)<reach+.1);
+ if(o){o.userData.held=true;return{o}}
+ for(const k of cloths)for(const q of k.pts)if(!q.pin&&q.p.distanceTo(point)<reach){q.grab=true;return{q}}
+ return null}
+function drag(h,point,dt){if(h.q){h.q.o.copy(h.q.p);h.q.p.copy(point)}else{const u=h.o.userData;u.v.copy(point).sub(h.o.position).divideScalar(dt||.014);h.o.position.copy(point)}}
+function release(h){if(!h)return;if(h.q)h.q.grab=false;else{h.o.userData.held=false;h.o.userData.sleep=false;h.o.userData.v.clampLength(0,8)}}
+
+// Manos
+const factory=new XRHandModelFactory();
+const hands=[0,1].map(i=>{const h=renderer.xr.getHand(i);h.add(factory.createHandModel(h,'spheres'));rig.add(h);return{h,pinch:false,hold:null}});
+
+// PC
+const keys={};let look=false,moved=0,mouseHold=null,depth=2;const ray=new THREE.Raycaster(),mouse=new THREE.Vector2(),el=renderer.domElement;
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.key>='1'&&e.key<='6')travel(e.key-1)});
+addEventListener('keyup',e=>keys[e.code]=false);
+el.onpointerdown=e=>{moved=0;mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);ray.setFromCamera(mouse,camera);
+ const hit=ray.intersectObjects([...items,...portals],false)[0];
+ if(hit&&hit.distance<12){depth=hit.distance;mouseHold=grab(hit.object.getWorldPosition(V()),.15)}look=!hit};
+addEventListener('pointermove',e=>{mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
+ if(look){camera.rotation.y-=e.movementX*.004;camera.rotation.x=clamp(camera.rotation.x-e.movementY*.004,-1.2,1.2)}});
+addEventListener('pointerup',()=>{release(mouseHold);mouseHold=null;look=false});
+
+const clock=new THREE.Clock();let acc=0,t=0;
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.05);t+=dt;
+ const head=camera.getWorldPosition(V()),fwd=camera.getWorldDirection(V()).setY(0).normalize(),touch=[];
+ let front=0,busy=false;
+ for(const s of hands){const j=s.h.joints,a=j?.['thumb-tip'],b=j?.['index-finger-tip'],w=j?.wrist;
+  if(!s.h.visible||!a||!b||!w){release(s.hold);s.hold=null;s.pinch=false;continue}
+  const tip=b.getWorldPosition(V()),th=a.getWorldPosition(V()),wr=w.getWorldPosition(V()),mid=tip.clone().lerp(th,.5);
+  const gap=tip.distanceTo(th),pinch=s.pinch?gap<.04:gap<.022;
+  if(pinch&&!s.pinch)s.hold=grab(mid,.12);
+  if(!pinch){release(s.hold);s.hold=null}
+  if(s.hold)drag(s.hold,mid,dt);
+  s.pinch=pinch;busy||=pinch;touch.push(tip,wr);
+  const r=wr.sub(head),flat=r.clone().setY(0);
+  if(flat.length()>.28&&flat.normalize().dot(fwd)>.75&&r.y>-.45)front++}
+ const move=V();
+ if(front===2&&!busy)move.copy(fwd);
+ const side=V(-fwd.z,0,fwd.x);
+ if(keys.KeyW)move.add(fwd);if(keys.KeyS)move.sub(fwd);if(keys.KeyD)move.add(side);if(keys.KeyA)move.sub(side);
+ if(move.lengthSq()){move.normalize().multiplyScalar(4.5*dt);
+  const x=clamp(rig.position.x+move.x,-200,200),z=clamp(rig.position.z+move.z,-200,160);
+  if(height(x,z)>-.5){rig.position.x=x;rig.position.z=z;
+   const s=sites.find(s=>Math.hypot(x-s.x,z-s.z)<17);
+   rig.position.y=lerp(rig.position.y,s?s.y:height(x,z),.15)}}
+ if(mouseHold){ray.setFromCamera(mouse,camera);drag(mouseHold,ray.ray.at(depth,V()),dt)}
+ for(const o of items){const u=o.userData;if(u.held||u.sleep)continue;
+  u.v.y-=9.8*dt;o.position.addScaledVector(u.v,dt);
+  const floor=Math.max(height(o.position.x,o.position.z),-1)+.15;
+  if(o.position.y<floor){o.position.y=floor;u.v.y*=-.4;u.v.x*=.8;u.v.z*=.8;if(u.v.length()<.3)u.sleep=true}}
+ for(acc+=dt;acc>1/60;acc-=1/60)simulate(t,touch);
+ wheel.rotation.z+=dt*.25;cabins.forEach(o=>o.rotation.z=-wheel.rotation.z);
+ sky.position.copy(head);
+ renderer.render(scene,camera)});
+</script>
+</body>
+</html>
